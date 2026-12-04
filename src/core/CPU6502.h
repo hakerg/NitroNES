@@ -595,7 +595,7 @@ inline CPU6502::Step CPU6502::int3_pushPCL() {
     } else if (currentInt == IntKind::SoftwareBRK && irqDetected && !irqInhibitSnapshot) {
         currentInt = IntKind::IRQ;
     }
-    uint8_t pushP = P | FLAG_U | (wasBRK ? FLAG_B : 0);
+    uint8_t pushP = (P & ~FLAG_B) | FLAG_U | (wasBRK ? FLAG_B : 0);
     P |= FLAG_I;
     irqInhibitSnapshot = true;
     return emitWrite(&CPU6502::int5_readLow, 0x0100 | S--, pushP);
