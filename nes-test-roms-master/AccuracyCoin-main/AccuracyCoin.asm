@@ -231,7 +231,7 @@ result_UnOp_LAE_BB = $44B
 
 result_DMA_Plus_2007R = $44C
 result_ProgramCounter_Wraparound = $44D
-result_PPUOpenBus = $044E
+result_PPUIOOpenBus = $044E
 result_DMA_Plus_2007W = $44F
 
 result_VBlank_Beginning = $450
@@ -316,7 +316,9 @@ result_StaleSpriteShiftRegs = $48F
 result_InternalDataBus = $490
 result_ALERead = $491
 result_HybridAddresses = $492
-
+result_FrozenOAM2Inc = $493
+result_MisalignedOAMDMA = $494
+result_MisalignedOAM2Addr = $495
 
 result_DrawTest = $03FF	; page 3 omits the test from the all-test-result-table.
 
@@ -511,12 +513,14 @@ TableTable:
 	.word Suite_CPUInterrupts
 	.word Suite_DMATests
 	.word Suite_APUTiming
+	.word Suite_CPUBehavior2
 	.word Suite_PowerOnState
 	.word Suite_PPUBehavior
 	.word Suite_PPUTiming
 	.word Suite_SpriteZeroHits
 	.word Suite_PPUMisc
-	.word Suite_CPUBehavior2
+	.word Suite_AdvancedBGEval
+	.word Suite_AdvancedSpriteEval
 EndTableTable:
 
 	; I'm not a huge fan of using macros in this ROM, since they make the ASM code look different than the compiled bytes, and thus harder to debug.
@@ -702,6 +706,15 @@ Suite_APUTiming:
 	table "Controller Clocking",      $FF, result_ControllerClocking,     TEST_ControllerClocking
 	.byte $FF
 
+Suite_CPUBehavior2:
+	.byte "CPU Behavior 2", $FF
+	table "Instruction Timing", 	 $FF, result_InstructionTiming, TEST_InstructionTiming
+	table "Implied Dummy Reads",	 $FF, result_ImpliedDummyRead,  TEST_ImpliedDummyRead
+	table "Branch Dummy Reads", 	 $FF, result_BranchDummyRead,   TEST_BranchDummyRead
+	table "JSR Edge Cases",          $FF, result_JSREdgeCases,      TEST_JSREdgeCases
+	table "Internal Data Bus",       $FF, result_InternalDataBus,   TEST_InternalDataBus
+	.byte $FF
+
 	;; Power On State ;;
 Suite_PowerOnState:
 	.byte "Power On State", $FF
@@ -717,12 +730,9 @@ Suite_PPUBehavior:
 	.byte "PPU Behavior", $FF
 	table "CHR ROM is not writable", $FF, result_CHRROMIsNotWritable,   TEST_CHRROMIsNotWritable
 	table "PPU Register Mirroring",  $FF, result_PPURegMirror,          TEST_PPURegMirroring
-	table "PPU Register Open Bus",	 $FF, result_PPUOpenBus,            TEST_PPU_Open_Bus
+	table "PPU Register Open Bus",	 $FF, result_PPUIOOpenBus,          TEST_PPU_IO_Open_Bus
 	table "PPU Read Buffer",         $FF, result_PPUReadBuffer,         TEST_PPUReadBuffer
 	table "Palette RAM Quirks",      $FF, result_PaletteRAMQuirks,      TEST_PaletteRAMQuirks
-	table "Rendering Flag Behavior", $FF, result_RenderingFlagBehavior, TEST_RenderingFlagBehavior
-	table "$2007 read w/ rendering", $FF, result_Rendering2007Read,     TEST_Rendering2007Read
-	table "Attributes As Tiles",     $FF, result_AttributesAsTiles,     TEST_AttributesAsTiles
 	.byte $FF
 	
 	;; PPU VBL Timing ;;
@@ -744,39 +754,45 @@ Suite_SpriteZeroHits:
 	table "Sprite 0 Hit behavior",    $FF, result_Sprite0Hit_Behavior,    TEST_Sprite0Hit_Behavior
 	table "$2002 flag timing",        $FF, result_2002FlagClearTiming,    TEST_2002FlagTiming
 	table "Suddenly Resize Sprite",   $FF, result_SuddenlyResizeSprite,   TEST_SuddenlyResizeSprite
+	table "Misaligned OAM DMA",       $FF, result_MisalignedOAMDMA,       TEST_MisalignedOAMDMA
 	table "Arbitrary Sprite zero",    $FF, result_ArbitrarySpriteZero,    TEST_ArbitrarySpriteZero
 	table "Misaligned OAM behavior",  $FF, result_MisalignedOAM_Behavior, TEST_MisalignedOAM_Behavior
-	table "Address $2004 behavior",   $FF, result_Address2004_Behavior,   TEST_Address2004_Behavior
 	table "OAM Corruption",           $FF, result_OAM_Corruption,         TEST_OAM_Corruption
-	table "INC $4014",                $FF, result_INC4014,                TEST_INC4014
 	.byte $FF
 	
 	;; PPU Misc ;;
 Suite_PPUMisc:
 	.byte "PPU Misc.", $FF
 	table "t Register Quirks",        $FF, result_tRegisterQuirks,       TEST_tRegisterQuirks
-	table "Stale BG Shift Registers", $FF, result_StaleBGShiftRegisters, TEST_StaleBGShiftRegisters
-	table "Stale Sprite Shift Regs",  $FF, result_StaleSpriteShiftRegs,  TEST_StaleSpriteShiftRegs
-	table "BG Serial In",             $FF, result_BGSerialIn,            TEST_BGSerialIn
-	table "Sprites On Scanline 0",    $FF, result_Scanline0Sprites,      TEST_Scanline0Sprites
+	table "Address $2004 behavior",   $FF, result_Address2004_Behavior,  TEST_Address2004_Behavior
+	table "INC $4014",                $FF, result_INC4014,               TEST_INC4014
+	table "Rendering Flag Behavior",  $FF, result_RenderingFlagBehavior, TEST_RenderingFlagBehavior
+	table "$2007 read w/ rendering",  $FF, result_Rendering2007Read,     TEST_Rendering2007Read
 	table "$2004 Stress Test",        $FF, result_2004_Stress,           TEST_2004_Stress
 	table "$2007 Stress Test",        $FF, result_2007_Stress,           TEST_2007_Stress
-	table "ALE + Read",               $FF, result_ALERead,               TEST_ALERead
-	table "Hybrid Addresses",         $FF, result_HybridAddresses,       TEST_HybridAddresses
+
 
 	;table "RMW $2007 Extra Write", $FF, result_RMW2007, TEST_RMW2007 ; Commented out for now. More research required.
 	;table "Palette Corruption", $FF, result_Unimplemented, DebugTest (I did not write a test for this, because it relies on a specific cpu/ppu clock alignment.)
 	.byte $FF
 	
-Suite_CPUBehavior2:
-	.byte "CPU Behavior 2", $FF
-	table "Instruction Timing", 	 $FF, result_InstructionTiming, TEST_InstructionTiming
-	table "Implied Dummy Reads",	 $FF, result_ImpliedDummyRead,  TEST_ImpliedDummyRead
-	table "Branch Dummy Reads", 	 $FF, result_BranchDummyRead,   TEST_BranchDummyRead
-	table "JSR Edge Cases",          $FF, result_JSREdgeCases,      TEST_JSREdgeCases
-	table "Internal Data Bus",       $FF, result_InternalDataBus,   TEST_InternalDataBus
-
+Suite_AdvancedBGEval:
+	.byte "Advanced Background Evaluation", $FF
+	table "Attributes As Tiles",      $FF, result_AttributesAsTiles,     TEST_AttributesAsTiles
+	table "Stale BG Shift Registers", $FF, result_StaleBGShiftRegisters, TEST_StaleBGShiftRegisters
+	table "BG Serial In",             $FF, result_BGSerialIn,            TEST_BGSerialIn
+	table "ALE + Read",               $FF, result_ALERead,               TEST_ALERead
+	table "Hybrid Addresses",         $FF, result_HybridAddresses,       TEST_HybridAddresses
 	.byte $FF
+	
+Suite_AdvancedSpriteEval:
+	.byte "Advanced Sprite Evaluation", $FF
+	table "Sprites On Scanline 0",   $FF, result_Scanline0Sprites,     TEST_Scanline0Sprites
+	table "Stale Sprite Shift Regs", $FF, result_StaleSpriteShiftRegs, TEST_StaleSpriteShiftRegs
+	table "Frozen OAM2 Increment",   $FF, result_FrozenOAM2Inc,        TEST_FrozenOAM2Inc
+	table "Misaligned OAM2 Address", $FF, result_MisalignedOAM2Addr,   TEST_MisalignedOAM2Addr
+	.byte $FF
+
 
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -996,7 +1012,7 @@ AREROM_PageEvaluate:
 	ASL A
 	ASL A		; multiply by 8
 	CLC
-	ADC #$30
+	ADC #$28
 	STA $203,X
 	INC <$10
 	LDX <Copy_X2
@@ -1067,10 +1083,10 @@ AERROP_NoneSkipped:
 	.byte "Page", $FF
 	JSR PrintText
 	.word $20A6
-	.byte "12345678911111111112", $FF
+	.byte "1234567891111111111222", $FF
 	JSR PrintText
 	.word $20CF
-	.byte "01234567890", $FF
+	.byte "0123456789012", $FF
 
 	LDA #0
 	STA <menuTabXPos
@@ -1085,7 +1101,12 @@ AERROP_NoneSkipped:
 	LDA #HIGH(PressStartToContinue)
 	STA $702
 	
-	JSR ResetScrollAndWaitForVBlank
+	JSR ResetScroll
+	LDA #$08
+	STA $2005
+	LDA #$00
+	STA $2005
+	JSR WaitForVBlank
 	LDA #2
 	STA $4014
 	JSR EnableRendering
@@ -1094,9 +1115,9 @@ AERROP_NoneSkipped:
 ;;;;;;;
 
 AERROP_Attributes:
-	.byte $CC, $FF, $FF, $FF, $FF, $33, $00, $00
-	.byte $CC, $FF, $FF, $FF, $FF, $33, $00, $00
-	.byte $0C, $0F, $0F, $0F, $0F, $03
+	.byte $CC, $FF, $FF, $FF, $FF, $FF, $00, $00
+	.byte $CC, $FF, $FF, $FF, $FF, $FF, $00, $00
+	.byte $0C, $0F, $0F, $0F, $0F, $0F
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 PressStartToContinue:
@@ -1580,6 +1601,11 @@ TEST_Rendering2007Read:
 	JSR SetUpSpriteZero        ; Prepare sprite zero with the following values:
 	.byte $04, $C0, $03, $08   ; Single dot on scanline 4, X = 08
 	
+	JSR PrintCHR
+	.word $2C01                ; Single dot to overlap the sprite. (we're intentionally hitting this one)
+	.byte $E4, $FF             ; This will trigger the sprite zero hit.	
+	JSR ResetScroll_2C00
+	
 	JSR WaitForVBlank
 	LDA #2
 	STA $4014
@@ -1617,10 +1643,10 @@ TEST_BranchDummyRead:
 	BNE FAIL_BranchDummyRead ; If the mirror doesn't match, abort!
 	INC <ErrorCode
 	
-	;;; Test 2 [Branch Dummy Reads]: (prerequisite) verify ppu open bus. ;;;
+	;;; Test 2 [Branch Dummy Reads]: (prerequisite) verify ppu IO open bus. ;;;
 	LDA #$90
-	STA $2002 ; Write to PPU data bus.
-	LDX $2000 ; Read from ppu data bus.
+	STA $2002 ; Write to PPU IO bus.
+	LDX $2000 ; Read from ppu IO bus.
 	CPX #$90
 	BNE FAIL_BranchDummyRead ; If the value read doesn't match the value written, abort!
 	LDA $2002 ; verify that bits 0 through 4 are open bus:
@@ -1638,7 +1664,7 @@ TEST_BranchDummyRead:
 
 	;;; Test 3 [Branch Dummy Reads]: (prerequisite) verify address $2004 behavior. ;;;
 	; Pre revision G PPUs behave differently, so we want this to work on either case.
-	; Let's just make sure we read either OAMDATA or PPU Open bus.
+	; Let's just make sure we read either OAMDATA or PPU IO Open bus.
 	LDA #$60
 	STA $200
 	
@@ -1719,7 +1745,7 @@ BranchDummyRead_RevE:
 	LDA #$90
 	STA $1FFF ; Set address $1FFF to be the opcode for BCC.
 	LDA #$F1
-	STA $2002 ; Set the PPU data bus to $0F. (The operand needed for the BCC.)
+	STA $2002 ; Set the PPU IO bus to $0F. (The operand needed for the BCC.)
 	CLC ; We're about to run a BCC instruction at $1FFF, so let's clear the carry flag.
 	JSR $1FFF ; Jump to $1FFF to run the test.
 	; $1FFF: (opcode: $90 = BCC)
@@ -3148,186 +3174,13 @@ TEST_StaleSpriteShiftRegs:
 	LDA #1
 	RTS
 ;;;;;;;
-FAIL_ALERead:
-	JSR WaitForVBlank
-	JSR SetUpDefaultPalette
+
 FAIL_StaleSpriteShiftRegs:
 	JMP TEST_Fail
 
-TEST_ALERead:
-	;;; Test 1 [ALE + Read]: Verify sprite zero hits before running the actual test. ;;;
-	
-	JSR VerifySpriteZeroHits ; Use this subroutine to verify if sprite zero hits are working.
-	BEQ FAIL_ALERead           ; And if they aren't, fail the test.
-	INC <ErrorCode
-	
-	;;; Test 2 [ALE + Read]: Can a well-timed LDA $2007 corrupt a background's low-bit plane fetch? ;;;
-	; The answer is yes!
-	
-	; Just a heads up, if you haven't passed the $2007 Stress Test, you probably won't pass this one.
-	; Anyway, speaking of the $2007 Stress Test, I believe I said something about "Unstable Read Cadence" fetches.
-	; I am specifically making a "stable" read cadence fetch here for the test, but keep in mind that not every situation would be stable.
-	; In any case, here's what's going on.
-	
-	; This behavior was originally noticed in a rom called "boing2k7.nes" by Damian Yerrick.
-	; https://forums.nesdev.org/viewtopic.php?p=62806#p62806
-	; The only reason I'm running my version of the test so far to the right of the screen is because I'm attempting to recreate the conditions of that ROM.
-	; In theory, if you pass this test, you should see the same effect in that ROM.
-	
-	; We start running `LDA $2007` on dot 214 of a scanline.
-	; After the $2007 state machine runs, we will encounter an amusing edge case on dot 229.
-	; Let's see what happens leading up to it:
-	; On dot 227, ALE is set from both $2007 and the background read cadence.
-	; - The background read cadence appears to take priority, so the address bus and octal latch are prepared with those values:
-	; - The Pattern-Address-Register (PAR) determines we're going to read from $2FC7 for the attribute table read next cycle.
-	; - So the Address bus is now $2FC7, and the octal latch is now $C7.
 
-	; On dot 228, the background cadence reads from address $2FC7.
-	; - This reads a value of $FF from the attribute table.
-	; - Since the address bus and the data bus share 8 pins, all 14 of these pins would read $2FFF. This will be relevant next cycle.
-	
-	; On dot 229, both ALE and Read are set.
-	; - Both ALE and Read are set, so the Octal Latch is put in a feedback loop.
-	;   - The address bus is currently $2FFF, and ALE is set. So $FF goes into the octal latch. (It was already $FF)
-	;   - But since we are also reading, we read from $2FFF, and get the value $FF, which goes on the data bus.
-	;   - Since ALE is set, this vale ($FF) would then go back into the octal latch.
-	;   - Which would then mean that we are reading from $2FFF... and so on.
-	;   - I have strategically set this test up such that this unstable feedback loop is actually stable!
-	;   - It has the value of $FF in the octal latch, and it reads $FF! Nothing to worry about.
-	;   - But you can imagine how this feedback loop can be unstable if the values weren't both $FF.
-	; - The Pattern-Address-Register (PAR) determines we're reading from address $0F03. (Row 3 of CHR $F0)
-	; - So now the address bus is $0F03.
-	; - Notably, the octal latch is still $FF. To be honest, I'm not sure why it wasn't updated to $03, but that's how it appears to work out when both ALE and Read are set.
-	; - But wait! We need to update the read buffer, since we just read from $2007 and the Read line is set!
-	; - The Octal Latch is $FF, so we read from address $0FFF. The PPU Address bus is now $0FFF, which will affect the read on the following ppu cycle.
-	
-	; On dot 230:
-	; - The PAR address might be $0F03, but the octal latch is still $FF, so the read is actually from address $0FFF.
-	; - So the low bit plane will be prepared with the value read from $0FFF ($FF).
-	
-	; And just like that, the shift register is set to %0000000011111111 despite the nametable being entirely translucent pixels.
-	; Dots 241 through 248 will be drawn as a Palette 3, color 1.
-	; And a sprite zero hit can detect this!
 
-	JSR DisableRendering       ; Overwrite the background. This requires disabling rendering.
-	JSR ClearNametable2_WithF0 ; CHR $F0 is another transparent tile, but I specifically wanted to grab from the $fx row of CHR data.
-	JSR WriteToPPUADDRWithByte ; Update palette 3 so the artifact is visible.
-	.byte $3F, $0D             ; Color 1 of palette 3
-	.byte $21, $FF             ; Bright blue. (and terminator byte)
-	JSR ResetScroll_2C00       ; Reset scroll to nametable 2.
-	JSR SetUpSpriteZero        ; Set up sprite zero hit to collide with the artifact.
-	.byte $02, $C0, $00, $F4   ; Scanline 3, X=$F4, CHR $C0 is a single pixel in this character's upper left corner.
-	JSR Sync_ToLine0Dot1       ; Sync to dot 1 of scanline 0.
-	
-	JSR ClockslideFromWord
-	.word 412
-	
-	LDA $2007             ; Read from $2007 to corrupt the background read cadence.
-	NOP                   ; Wait a bit...
-	NOP                   ; And a little bit more...
-	LDA $2002             ; Read from $2002 to check if a sprite zero hit occurred.
-	AND #$40              ; Mask away just the Sprite Zero Hit bit.
-	BNE TEST_ALERead_Pass ; And if we detected it, pass the test. woo!
-	
-	; If we didn't, there's still a chance the test would pass, since there's a single alignment in which the timing is slightly different.
-	; And now to check for alignment 3.
-	INC $200 ; Move sprite zero down one scanline.
 
-	JSR Sync_ToLine0Dot1     ; Sync to dot 1 of scanline 0.
-	
-	JSR ClockslideFromWord
-	.word 526
-	
-	LDA $2007        ; Read from $2007 to corrupt the background read cadence.
-	NOP              ; Wait a bit...
-	NOP              ; And a little bit more...
-	LDA $2002        ; Read from $2002 to check if a sprite zero hit occurred.
-	AND #$40         ; Mask away just the Sprite Zero Hit bit.
-	BEQ FAIL_ALERead ; If the hit did not occur, then fail the test.
-	
-TEST_ALERead_Pass:
-	; You did it!
-	
-	;; END OF TEST ;;	
-	
-	JSR DisableRendering
-	JSR WaitForVBlank
-	JSR SetUpDefaultPalette
-
-	LDA #1
-	RTS
-;;;;;;;
-
-FAIL_HybridAddresses:
-	JMP TEST_Fail
-
-TEST_HybridAddresses:
-
-	;;; Test 1 [Hybrid Addresses]: Verify sprite zero hits before running the actual test. ;;;
-
-	JSR VerifySpriteZeroHits ; Use this subroutine to verify if sprite zero hits are working.
-	BEQ FAIL_HybridAddresses; And if they aren't, fail the test.
-	INC <ErrorCode
-
-	;;; Test 2 [Hybrid Addresses]: Can a well-timed STA $2006 corrupt a nametable fetch? ;;;
-	; The answer shouldn't surprise you at this point, because it is yes.
-	
-	; If you have made it passed the ALE + Read test, then I assume you have implemented proper 2-cycle-long-reads with the PPU.
-	; To make a long story short, if the write to $2006 goes through at the right time, the high byte will be determined by new value of the v register,
-	; and the low byte will be determined by the octal latch set on the previous cycle.
-	
-	JSR WriteToPPUADDRWithByte    ; 
-	.byte $2F, $19                ; Address $2F19
-	.byte $CA, $FF                ; CHR $CA, (a single pixel on row 2) followed by the terminator byte.
-	
-	JSR ResetScroll_2C00
-	
-	JSR SetUpSpriteZero      ; A single pixel, (scanline 4, dot 200)
-	.byte $03, $C0, $00, $C8 ;
-	
-	JSR Sync_ToLine0Dot1     ; Sync to dot 1 of scanline 0.
-	JSR ClockslideFromWord   ; stall 504 CPU cycles.
-	.word 504 
-	LDA #$2F
-	STA $2006
-	LDA #0
-	STA $2006
-	
-	; Okay, what happens here?
-	; In this case, the moment the write to $2006 updates the v register, the PPU Address bus was $2C19
-	; This was on the second cycle of an 8-cycle read of the background, so under normal conditions, we would read from address $2C19.
-	; Keep in mind, that the address bus is updated *every ppu cycle*. The upper 6 bits are updated as well before the read occurs.
-	; Since the upper 6 bits for the nametable fetch are based on the v register, updating v will change the upper 6 bits. 
-	; In this case, the high byte is using the new value of v (which is $2F), but the low byte is using the octal latch. (which is $19)
-	; Since the values written to v would result in address $2F00, and the octal latch is $19, the "hybrid address" is $2F19, and that's where we read from for this nametable fetch.
-	; And of course, that leads to a sprite zero hit.
-
-	JSR WaitForVBLSpriteZeroHit   ; Wait for vblank and load A with $2002.6
-	BNE TEST_HybridAddresses_Pass ; Pass the test if the sprite zero hit occurred. Otherwise, check for alignment 2's timing.
-	
-	; If the console is in alignment 2, then I need to run the test one scanline later.
-	; This is the exact same test, but on scanline 5 instead.
-	
-	INC $200 ; Move sprite zero down one scanline.
-	
-	JSR Sync_ToLine0Dot1     ; Sync to dot 1 of scanline 0.
-	JSR ClockslideFromWord   ; stall 504 CPU cycles.
-	.word 618 
-	LDA #$2F
-	STA $2006
-	LDA #0
-	STA $2006
-
-	JSR WaitForVBLSpriteZeroHit   ; Wait for vblank and load A with $2002.6
-	BEQ FAIL_HybridAddresses ; Pass the test if the sprite zero hit occurred. Otherwise, check for alignment 2's timing.
-
-TEST_HybridAddresses_Pass
-
-	;; END OF TEST ;;	
-
-	LDA #1
-	RTS
-;;;;;;;
 
 
 	.bank 1
@@ -3499,7 +3352,7 @@ TEST_OpenBus_PrepIRQLoop:
 	INC <ErrorCode 
 	
 	;;; Test 5 [Open Bus]: Dummy Reads update the data bus, test by reading $4000 ;;;
-	; This doubles as a test of dummy read cycles, and the PPU data bus. Here's what happens.
+	; This doubles as a test of dummy read cycles, and the PPU IO bus. Here's what happens.
 	; LDA $3FFF, X (X=$01)
 	; 1: fetch opcode 
 	; 2: fetch low byte
@@ -3507,7 +3360,7 @@ TEST_OpenBus_PrepIRQLoop:
 	; 4: READ $3F00, then fix the high byte
 	; 5: READ $4000.
 	;
-	; $3F00 is a mirror of $2000, which when read returns PPU Open Bus.
+	; $3F00 is a mirror of $2000, which returns the PPU IO Bus when read.
 	; So we need to set the PPU Bus to something first.
 	LDA #0
 	STA $2002
@@ -3546,9 +3399,9 @@ TEST_Fail_1p5:
 	AND #$E0
 	CMP #$40 ; When running LDA $4017, bit 6 is likely to be set.
 	BNE TEST_Fail_1p5
-	; This doubles as a test of dummy read cycles, and the PPU data bus.
+	; This doubles as a test of dummy read cycles, and the PPU IO bus.
 	LDA #$F0
-	STA $2002	; Set the PPU data bus to $F0
+	STA $2002	; Set the PPU IO bus to $F0
 	LDX #$17
 	LDA $3FFF, X ; dummy read $2006. (The data bus is now $F0) The offset moves the address bus to $4016, reading from controller 1 when the data bus was $F0.
 	AND #$E0
@@ -3818,14 +3671,14 @@ TEST_FailPPUOpenBus:
 	JMP TEST_Fail
 ;;;;;;;;;;;;;;;;;
 
-TEST_PPU_Open_Bus:
-	;;; Test 1 [PPU Open Bus]: Verify PPU Open Bus exists. ;;;
+TEST_PPU_IO_Open_Bus:
+	;;; Test 1 [PPU IO Register Open Bus]: Verify PPU IO Open Bus exists. ;;;
 	; Don't worry, this this is remarkably simple.
-	; Here's how PPU Open bus works.
-	; The PPU data bus is updated whenever the CPU writes to any PPU Register.
-	
+	; Here's how PPU IO Open bus works.
+	; The PPU IO bus is updated whenever the CPU writes to any PPU Register.
+
 	LDA #2
-	STA $4014
+	STA $4015
 	
 	LDX #0
 	LDY #1
@@ -3837,8 +3690,8 @@ TEST_PPU_Open_Bus:
 	BNE TEST_FailPPUOpenBus
 	INC <ErrorCode 
 	
-	;;; Test 2 [PPU Open Bus]: All PPU Registers update PPU Open Bus. ;;;
-	; Writing to $2000 updates the PPU data bus
+	;;; Test 2 [PPU IO Register Open Bus]: All PPU Registers update PPU IO Open Bus. ;;;
+	; Writing to $2000 updates the PPU IO bus
 	LDA <PPUCTRL_COPY
 	STA $2000 ; this updates the PPU bus and changes nothing with the register... hopefully.
 	TXA
@@ -3846,7 +3699,7 @@ TEST_PPU_Open_Bus:
 	CMP <PPUCTRL_COPY
 	BNE TEST_FailPPUOpenBus
 	
-	; Writing to $2001 updates the PPU data bus
+	; Writing to $2001 updates the PPU IO bus
 	LDA <PPUMASK_COPY
 	STA $2001
 	TXA
@@ -3856,7 +3709,7 @@ TEST_PPU_Open_Bus:
 
 	; we've already tested writing to $2002
 	
-	; Writing to $2003 updates the PPU data bus
+	; Writing to $2003 updates the PPU IO bus
 	LDA #04
 	STA $2003
 	TXA
@@ -3864,7 +3717,7 @@ TEST_PPU_Open_Bus:
 	CMP #04
 	BNE TEST_FailPPUOpenBus
 	
-	; Writing to $2004 updates the PPU data bus
+	; Writing to $2004 updates the PPU IO bus
 	LDA #$FF
 	STA $2004
 	TXA
@@ -3872,7 +3725,7 @@ TEST_PPU_Open_Bus:
 	CMP #$FF
 	BNE TEST_FailPPUOpenBus
 	
-	; Writing to $2005 updates the PPU data bus
+	; Writing to $2005 updates the PPU IO bus
 	LDA $2002
 	LDA #$00
 	STA $2005
@@ -3881,7 +3734,7 @@ TEST_PPU_Open_Bus:
 	CMP #$00
 	BNE TEST_FailPPUOpenBus
 	
-	; Writing to $2006 updates the PPU data bus
+	; Writing to $2006 updates the PPU IO bus
 	LDA $2002
 	LDA #$20
 	STA $2006
@@ -3890,7 +3743,7 @@ TEST_PPU_Open_Bus:
 	CMP #$20
 	BNE TEST_FailPPUOpenBus
 	
-	; Writing to $2007 updates the PPU data bus
+	; Writing to $2007 updates the PPU IO bus
 	LDA #$24
 	STA $2007
 	TYA
@@ -3899,51 +3752,51 @@ TEST_PPU_Open_Bus:
 	BNE TEST_FailPPUOpenBus2
 	INC <ErrorCode 
 	
-	;;; Test 3 [PPU Open Bus]: Address $2002, bits 0 through 4 are open bus ;;;
+	;;; Test 3 [PPU IO Register Open Bus]: Address $2002, bits 0 through 4 are open bus ;;;
 	LDA $2002                ; reset the ppu's w latch. (not entirely needed, but good practice to do this before a write to $2006)
 	LDA #$15                 ; A = $15
-	STA $2006                ; The ppu data bus is now $15 (%0001 1001)
-	LDA $2002                ; reading from $2002 only affects the upper 3 bits of the ppu data bus, so you will see the previous contents of bits 0 through 4. (%xxx1 1001)
+	STA $2006                ; The ppu IO bus is now $15 (%0001 1001)
+	LDA $2002                ; reading from $2002 only affects the upper 3 bits of the ppu IO bus, so you will see the previous contents of bits 0 through 4. (%xxx1 1001)
 	AND #$1F                 ; Mask away the upper 3 bits. (%0001 1001)
-	CMP #$15                 ; Since reading from $2002 gives you the ppu's open bus data for bits 0 through 4, we should see that A = $15.
+	CMP #$15                 ; Since reading from $2002 gives you the ppu's IO open bus data for bits 0 through 4, we should see that A = $15.
 	BNE TEST_FailPPUOpenBus2 ; Otherwise, fail the test.
 	INC <ErrorCode 
 	JSR ResetScroll
 	
-	;;; Test 4 [PPU Open Bus]: The upper 3 bits of the PPU data bus is updated by reads of $2002. ;;;
+	;;; Test 4 [PPU IO Register Open Bus]: The upper 3 bits of the PPU IO bus is updated by reads of $2002. ;;;
 	JSR WaitForVBlank        ; this clears the vblank flag.
 	LDA #$FF                 ; A = $FF
-	STA $2002                ; The ppu data bus = $FF
-	LDA $2002                ; Reading $2002 only updates the upper 3 bits of the ppu open bus. (the upper 3 bits are all zero in this instance)
-	LDA $2000                ; Read a write-only register to get the ppu open bus value. (%0001 1111)
+	STA $2002                ; The ppu IO bus = $FF
+	LDA $2002                ; Reading $2002 only updates the upper 3 bits of the ppu IO open bus. (the upper 3 bits are all zero in this instance)
+	LDA $2000                ; Read a write-only register to get the ppu IO open bus value. (%0001 1111)
 	CMP #$1F                 ; Check if A = $1F.
 	BNE TEST_FailPPUOpenBus2 ; Otherwise, fail the test.
 
-	LDA <$50	; This value will be $00 if you are running [PPU Open Bus], but $01 if you are running [Dummy Write Cycles], which re-runs this test to verify the ppu bus works as a prerequisite.
-	            ; We don't need to check if the ppu open bus decays for that test, so we can skip that.
+	LDA <$50	; This value will be $00 if you are running [PPU IO Register Open Bus], but $01 if you are running [Dummy Write Cycles], which re-runs this test to verify the ppu bus works as a prerequisite.
+	            ; We don't need to check if the ppu IO open bus decays for that test, so we can skip that.
 	BNE TEST_PPU_Open_Bus_SkipDecayTest
 	INC <ErrorCode 
 
 	
-	;;; Test 5 [PPU Open Bus]: The PPU data bus decays. ;;;
+	;;; Test 5 [PPU IO Register Open Bus]: The PPU IO bus decays. ;;;
 	; Since having bits decay is analogue behavior, you're probably going to need to "fake" this.
-	; To make a long story short, if nothing updates the PPU Data bus, then the bits *eventually* decay to 0's.
+	; To make a long story short, if nothing updates the PPU IO bus, then the bits *eventually* decay to 0's.
 	; Emphasis on *eventually* because that's the inconsistent part on real hardware.
 	; There's no "logic" determining how long the bits should persist before decaying on real hardware, and this test is known to fail on hardware briefly after powering on the console.
 	; - The bits tend to decay faster the warmer the PPU is, though I'm not checking for that here.
 	; There's multiple ways to emulate this behavior, but I recommend making your implementation deterministic, rather than throwing random numbers around. (or at least make the RNG seeded?)
 	;
-	; I think the simplest approach is to give each bit of the ppu data bus an integer that ticks down every ppu cycle.
-	; Then whenever any bits of the ppu data bus are updated, you initialize the integer for that bit with *some constant* (or add randomness if you prefer.)
+	; I think the simplest approach is to give each bit of the ppu IO bus an integer that ticks down every ppu cycle.
+	; Then whenever any bits of the ppu IO bus are updated, you initialize the integer for that bit with *some constant* (or add randomness if you prefer.)
 	; - since this is analogue behavior, there is no "canonical" value for what you should initialize the integer with, though I recommend it takes somewhere between 5 and 30 frames to hit 0.
 	LDA #$FF
-	STA $2002                           ; Load the ppu data bus with $FF. (all bits set.)
+	STA $2002                           ; Load the ppu IO bus with $FF. (all bits set.)
 	LDX #120                            ; X = 120
 TEST_PPU_Open_Bus_120FrameStall:        ; wait approximately two seconds.
 	JSR Clockslide_29780	            ; stall for approximately 1 frame.
 	DEX                                 ; Decrement X
 	BNE TEST_PPU_Open_Bus_120FrameStall ; Loop until X = 0;
-	LDA $2000                           ; Read a write-only register to get the ppu open bus value. It should be all zeroes, as there was more than enough time for all the bits to decay.
+	LDA $2000                           ; Read a write-only register to get the ppu IO open bus value. It should be all zeroes, as there was more than enough time for all the bits to decay.
 	BNE TEST_FailPPUOpenBus2            ; If any bits are still set, fail the test.
 
 	;; END OF TEST ;;
@@ -3969,14 +3822,14 @@ TEST_DummyWritePrep_PPUADDR2DFA: ; This exists to save bytes
 	JSR SetPPUADDRFromWord
 	.byte $2D, $FA
 	LDA #$2D
-	STA $2002 ; Set the PPU Open bus value to 2D
+	STA $2002 ; Set the PPU IO bus value to 2D
 	RTS
 ;;;;;;;
 
 TEST_DummyWritePrep_2E: ; This exists to save bytes
 	JSR TEST_DummyWritePrep_PPUADDR2DFA ; just leech off this to save bytes.
 	LDA #$2E
-	STA $2002 ; Set the PPU Open bus value to 26
+	STA $2002 ; Set the PPU IO bus value to 26
 	RTS
 ;;;;;;;
 
@@ -3996,11 +3849,11 @@ TEST_DummyWrites:
 	;
 	; Focus on cycle 5. That's the dummy write.
 	
-	;;; Test 1 [Dummy Write Cycles]: Verify PPU Open Bus exists. ;;;
-	; This Dummy Write test relies on PPU Open Bus, so if it's not emulated we cannot check for dummy writes accurately.
+	;;; Test 1 [Dummy Write Cycles]: Verify PPU IO Open Bus exists. ;;;
+	; This Dummy Write test relies on PPU IO Open Bus, so if it's not emulated we cannot check for dummy writes accurately.
 	LDA #1
 	STA <$50				; The PPU_Open_Bus test uses address $50 to skip the decay test, since that's not needed here.
-	JSR TEST_PPU_Open_Bus	; It feels pretty silly running another test inside this test.
+	JSR TEST_PPU_IO_Open_Bus; It feels pretty silly running another test inside this test.
 	LDX #1					; But hey, it saves on bytes.
 	STX <ErrorCode		; reset the current sub test, as running TEST_PPU_Open_Bus changed it.
 	CMP #$01				
@@ -4008,15 +3861,15 @@ TEST_DummyWrites:
 	INC <ErrorCode 
 	
 	; Here's how the test works.
-	; Prep the PPU data bus with a specific value, usually $2D or $2E.
-	; RMW $2006. Read $2006 (PPU open bus), Dummy Write $2006 and modify value read, write $2006 again.
+	; Prep the PPU IO bus with a specific value, usually $2D or $2E.
+	; RMW $2006. Read $2006 (PPU IO open bus), Dummy Write $2006 and modify value read, write $2006 again.
 	; If we know where the writes will take the 'v' register, then we can simply read $2007 twice after this test to verify the dummy writes occurred.
 	
 	; for example: INC $2006
 	; 1: fetch opcode 
 	; 2: fetch low byte
 	; 3: fetch high byte
-	; 4: Read $2006. (address $2006 is write-only, so we read the PPU data bus: #$2D)
+	; 4: Read $2006. (address $2006 is write-only, so we read the PPU IO bus: #$2D)
 	; 5: Write #$2D to $2006, then do the operation on this value. (INC #$2D = #$2E)
 	; 6: Write #$2E to $2006. The VRAM address is now $2D26	
 	
@@ -4981,11 +4834,11 @@ TEST_RLA:
 
 	JSR TEST_RunTest_AddrInitAXYF
 	.word $05BF
-	.byte $00
+	.byte $80
 	.byte $A5, $E1, $00, (flag_i | flag_z | flag_n)
 	.word $05BF
 	.byte $00
-	.byte $00, $E1, $00, (flag_i | flag_z)
+	.byte $00, $E1, $00, (flag_i | flag_z | flag_c)
 
 	;; END OF TEST ;;
 	LDA #1
@@ -6648,7 +6501,7 @@ TEST_NMI_Control:
 	JSR Clockslide_29780 ; Wait 1 frame.
 	; Instead of using JSR EnableNMI, I need to actually write it all out here.
 	LDA <PPUCTRL_COPY
-	STA $2002 ; prepare the PPU Open Bus
+	STA $2002 ; prepare the PPU IO Bus
 	INC $2000
 	LDX #$10
 	CPX #$11
@@ -7118,7 +6971,7 @@ TEST_Sprite0Hit_Behavior_Continued:
 	JSR WaitForVBlank
 	JSR PrintCHR
 	.word $2002 ; At address $2001
-	.byte $C1, $FF ; $C1 is a full 8x8 square with a single pixel missing around the middle of it.
+	.byte $E1, $FF ; $E1 is a full 8x8 square with a single pixel missing around the middle of it.
 	JSR ResetScroll
 	JSR InitializeSpriteZero
 	;    YPos, CHR, Att, XPos
@@ -7534,9 +7387,9 @@ TEST_MisalignedOAM_P4_Y_1_Loop:
 	BNE TEST_MisalignedOAM_P4_Y_1_Loop
 	JSR MisalignedOAM_Test		; Sync with (approximately) dot 0 of scanline 0.
 	LDA #1			; The data we want to process in OAM first is at address 1.
-	STA $2002		; Write this to $2002 to prime to PPU Data bus.
+	STA $2002		; Write this to $2002 to prime to PPU IO bus.
 	LDX #0			; We're going to write to $2003 with an offset, as a means to prevent the $2003 corruption.
-	STA $2003, X	; The dummy read prepared the CPU data bus with the value read from the PPU data bus. Now the early write to $2003 will be #01, the same as the intended write.
+	STA $2003, X	; The dummy read prepared the CPU data bus with the value read from the PPU IO bus. Now the early write to $2003 will be #01, the same as the intended write.
 
 	; Okay, so here's how these objects get processed.
 	; OAM $01: [$00, $E3, $00, $00]
@@ -7567,9 +7420,9 @@ TEST_MisalignedOAM_P5_Y_1_Loop:
 	BNE TEST_MisalignedOAM_P5_Y_1_Loop
 	JSR MisalignedOAM_Test		; Sync with (approximately) dot 0 of scanline 0.
 	LDA #1			; The data we want to process in OAM first is at address 1.
-	STA $2002		; Write this to $2002 to prime to PPU Data bus.
+	STA $2002		; Write this to $2002 to prime to PPU IO bus.
 	LDX #0			; We're going to write to $2003 with an offset, as a means to prevent the $2003 corruption.
-	STA $2003, X	; The dummy read prepared the CPU data bus with the value read from the PPU data bus. Now the early write to $2003 will be #01, the same as the intended write.
+	STA $2003, X	; The dummy read prepared the CPU data bus with the value read from the PPU IO bus. Now the early write to $2003 will be #01, the same as the intended write.
 
 	; Okay, so here's how these objects get processed.
 	; OAM $01: [$00, $E3, $00, $00]
@@ -7617,9 +7470,9 @@ TEST_MisalignedOAM_P4_1_Loop:
 	BNE TEST_MisalignedOAM_P4_1_Loop
 	JSR MisalignedOAM_Test		; Sync with (approximately) dot 0 of scanline 0.
 	LDA #1			; The data we want to process in OAM first is at address 1.
-	STA $2002		; Write this to $2002 to prime to PPU Data bus.
+	STA $2002		; Write this to $2002 to prime to PPU IO bus.
 	LDX #0			; We're going to write to $2003 with an offset, as a means to prevent the $2003 corruption.
-	STA $2003, X	; The dummy read prepared the CPU data bus with the value read from the PPU data bus. Now the early write to $2003 will be #01, the same as the intended write.
+	STA $2003, X	; The dummy read prepared the CPU data bus with the value read from the PPU IO bus. Now the early write to $2003 will be #01, the same as the intended write.
 	; Okay, so here's how these objects get processed.
 
 	; OAM $01: [$00, $E3, $00, $80]
@@ -7650,9 +7503,9 @@ TEST_MisalignedOAM_P4_1F_Loop:
 	BNE TEST_MisalignedOAM_P4_1F_Loop
 	JSR MisalignedOAM_Test		; Sync with (approximately) dot 0 of scanline 0.
 	LDA #1			; The data we want to process in OAM first is at address 1.
-	STA $2002		; Write this to $2002 to prime to PPU Data bus.
+	STA $2002		; Write this to $2002 to prime to PPU IO bus.
 	LDX #0			; We're going to write to $2003 with an offset, as a means to prevent the $2003 corruption.
-	STA $2003, X	; The dummy read prepared the CPU data bus with the value read from the PPU data bus. Now the early write to $2003 will be #01, the same as the intended write.
+	STA $2003, X	; The dummy read prepared the CPU data bus with the value read from the PPU IO bus. Now the early write to $2003 will be #01, the same as the intended write.
 	; Okay, so here's how these objects get processed.
 	; OAM $01: [$00, $E3, $00, $00]
 	; OAM $05: [$00, $E3, $00, $00]
@@ -7682,9 +7535,9 @@ TEST_MisalignedOAM_P4_2_Loop:
 	LDY #$1E
 	JSR MisalignedOAM_Test		; Sync with (approximately) dot 0 of scanline 0.
 	LDA #2			; The data we want to process in OAM first is at address 2.
-	STA $2002		; Write this to $2002 to prime to PPU Data bus.
+	STA $2002		; Write this to $2002 to prime to PPU IO bus.
 	LDX #0			; We're going to write to $2003 with an offset, as a means to prevent the $2003 corruption.
-	STA $2003, X	; The dummy read prepared the CPU data bus with the value read from the PPU data bus. Now the early write to $2003 will be #02, the same as the intended write.
+	STA $2003, X	; The dummy read prepared the CPU data bus with the value read from the PPU IO bus. Now the early write to $2003 will be #02, the same as the intended write.
 	; Okay, so here's how these objects get processed.
 	; OAM $02: [$00, $E3, $10, $00]
 	; OAM $06: [$00, $E3, $20, $00]
@@ -7712,9 +7565,9 @@ TEST_MisalignedOAM_P4_3_Loop:
 	LDY #$1E
 	JSR MisalignedOAM_Test		; Sync with (approximately) dot 0 of scanline 0.
 	LDA #3			; The data we want to process in OAM first is at address 3.
-	STA $2002		; Write this to $2002 to prime to PPU Data bus.
+	STA $2002		; Write this to $2002 to prime to PPU IO bus.
 	LDX #0			; We're going to write to $2003 with an offset, as a means to prevent the $2003 corruption.
-	STA $2003, X	; The dummy read prepared the CPU data bus with the value read from the PPU data bus. Now the early write to $2003 will be #03, the same as the intended write.
+	STA $2003, X	; The dummy read prepared the CPU data bus with the value read from the PPU IO bus. Now the early write to $2003 will be #03, the same as the intended write.
 	; Okay, so here's how these objects get processed.
 	; OAM $03: [$00, $10, $00, $00]
 	; OAM $07: [$00, $20, $00, $00]
@@ -8151,7 +8004,7 @@ FAIL_APURegActivation_Pre:
 	JMP TEST_Fail
 
 TEST_APURegActivation:
-	;;; Test 1 [APU Register Activation]: Pre-requisite test suite: Does DMA affect the data bus? Is DMC DMA timing accurate? Is open bus accurate enough for this test? How about PPU Open Bus? What about the PPU Read buffer? OAM DATA? ;;;
+	;;; Test 1 [APU Register Activation]: Pre-requisite test suite: Does DMA affect the data bus? Is DMC DMA timing accurate? Is open bus accurate enough for this test? How about PPU IO Bus? What about the PPU Read buffer? OAM DATA? ;;;
 	; For the purposes of debugging, you can press select to show the debug menu. Address $50 will be labeled 00 to 05 based on which pre-requisite it fails.
 
 	LDA <result_DMCDMASync_PreTest	; This is written before the main menu loads when resetting the ROM. If you aren't passing this test (and using save-states), you'll need to reboot the ROM to update this value.
@@ -8177,7 +8030,7 @@ TEST_APURegActivation:
 	LDA #0
 	LDA $3000 ; use a mirror to test for mirrors too.
 	CMP #$5A
-	BNE FAIL_APURegActivation_Pre ; Fail if PPU open bus doesn't exist.
+	BNE FAIL_APURegActivation_Pre ; Fail if PPU IO open bus doesn't exist.
 	INC <$50 ; for debugging.
 
 	JSR WriteToPPUADDRWithByte
@@ -8273,10 +8126,10 @@ APURegActivation_Continue:
 	;
 	; Here's the plan. (Special thanks to lidnariq and Fiskbit)
 	; Execute STA $4014 (A = $40) from address $3FFE. (The 6502 address bus will be $4001 when the OAM DMA occurs. Follow that up with a BRK from address $4001.)
-	; In order to make this work, we need the PPU data bus to be $8D, the PPU Buffer to be $14, and Open Bus to be $40
+	; In order to make this work, we need the PPU IO bus to be $8D, the PPU Buffer to be $14, and Open Bus to be $40
 	; So, the order of operations here is: 
 	; Prepare PPU buffer with $14. (some writes to $2006, a write to $2007, more writes to $2006, and a read from $2007)
-	; Prepare PPU data bus with $8D. Write $8D to $2002.
+	; Prepare PPU IO bus with $8D. Write $8D to $2002.
 	; Now, when we execute this:
 	; [$3FFE = $8D] [$3FFF = $14] [DMC DMA! Overwrite data bus with $40] [$4000 = $40] [OAM DMA!]
 	; Which will result in an OAM DMA where the 6502 Data bus is in-fact from the range $4000 to $401F, so the OAM DMA *will* read from all the registers.
@@ -8341,7 +8194,7 @@ APURegActivation_Continue:
 	.byte $2C, $00
 	LDA $2007 ; Prep the buffer with the value of $14 written to PPU $2400
 	JSR ResetScroll
-	; Step 5: Put $8D in the PPU data bus.
+	; Step 5: Put $8D in the PPU IO bus.
 	LDA #$8D
 	STA $2002
 	; Step 6: Try and prevent a crash with incorrect results of the test.
@@ -8504,7 +8357,7 @@ TEST_APURegActivation_Prep6Loop: ; And this loop makes address $280 through $2FF
 	.byte $2C, $00
 	LDA $2007 ; Prep the buffer with the value of $14 written to PPU $2400
 	JSR ResetScroll
-	; Put $8D in the PPU data bus.
+	; Put $8D in the PPU IO bus.
 	LDA #$8D
 	STA $2002	
 	; Schedule a DMA
@@ -8784,6 +8637,31 @@ TEST_ControllerStrobing:
 	RTS
 ;;;;;;;
 
+TEST_InstructionTiming_Looped_FFs:
+	STA <$50 ; Store the opcode of the test in RAM.
+	TXA 
+	PHA ; Push X to the stack.
+	LDX #$FF ; Set X to $FF. This is used for indexed absolute addressing that needs to cross a page boundary.
+	LDY #$FF ; Set Y to $FF. This is used for indexed absolute addressing that needs to cross a page boundary.
+	JMP TEST_InstructionTiming_Looped_Start ; Skip ahead.
+
+TEST_InstructionTiming_Looped: ; For the tests that run in loops, just jump to this subroutine.
+	STA <$50 ; Store the opcode of the test in RAM.
+	TXA  
+	PHA ; Push X to the stack.
+	LDX #0 ; Reset X.
+	LDY #0 ; Reset Y.
+TEST_InstructionTiming_Looped_Start:;
+	JSR CycleClockBegin ; Starts the clock.
+	JSR $0050 ; This takes 12 cycles + the cycles of the instruction being tested.
+	JSR CycleClockEnd ; Stop the clock, and put the total counted CPU cycles in the Y register.
+	PLA ; Pull the old X register off the stack.
+	TAX ; Restore X.
+	STY $500 ; Store the value of the Y register (the number of cycles we counted) at address $500 for easy debugging.
+	RTS
+;;;;;;;
+
+
 FAIL_InstructionTiming:
 	JMP TEST_Fail
 
@@ -8823,15 +8701,7 @@ TEST_InstructionTiming:
 	LDX #0	
 TEST_InstructionTiming_Loop_Imm:
 	LDA TEST_InstructionTiming_Immediates, X
-	STA <$50
-	TXA
-	PHA
-	JSR CycleClockBegin
-	JSR $0050 ; this takes 12 cycles + the cycles of the instruction being tested.
-	JSR CycleClockEnd
-	PLA ; PLA before branching to a fail condition.
-	TAX 
-	STY $500  ; for easy debugging.
+	JSR TEST_InstructionTiming_Looped ; run the test
 	CPY #12+2 ; So let's see if this took 2 cycles.
 	BNE FAIL_InstructionTiming
 	INX
@@ -8843,15 +8713,7 @@ TEST_InstructionTiming_Loop_Imm:
 	LDX #0
 TEST_InstructionTiming_Loop_ZP:
 	LDA TEST_InstructionTiming_ZPs, X
-	STA <$50
-	TXA
-	PHA
-	JSR CycleClockBegin
-	JSR $0050 ; this takes 12 cycles + the cycles of the instruction being tested.
-	JSR CycleClockEnd
-	PLA ; PLA before branching to a fail condition.
-	TAX
-	STY $500  ; for easy debugging.
+	JSR TEST_InstructionTiming_Looped ; run the test
 	CPY #12+3 ; So let's see if this took 3 cycles.
 	BNE FAIL_InstructionTiming2
 	INX
@@ -8863,15 +8725,7 @@ TEST_InstructionTiming_Loop_ZP:
 	LDX #0
 TEST_InstructionTiming_Loop_ZP2:
 	LDA TEST_InstructionTiming_ZP2s, X
-	STA <$50
-	TXA
-	PHA
-	JSR CycleClockBegin
-	JSR $0050 ; this takes 12 cycles + the cycles of the instruction being tested.
-	JSR CycleClockEnd
-	PLA ; PLA before branching to a fail condition.
-	TAX
-	STY $500  ; for easy debugging.
+	JSR TEST_InstructionTiming_Looped ; run the test
 	CPY #12+5 ; So let's see if this took 5 cycles.
 	BNE FAIL_InstructionTiming2
 	INX
@@ -8883,17 +8737,7 @@ TEST_InstructionTiming_Loop_ZP2:
 	LDX #0
 TEST_InstructionTiming_Loop_iZP:
 	LDA TEST_InstructionTiming_iZPs, X
-	STA <$50
-	TXA
-	PHA
-	LDX #0
-	LDY #0
-	JSR CycleClockBegin
-	JSR $0050 ; this takes 12 cycles + the cycles of the instruction being tested.
-	JSR CycleClockEnd
-	PLA ; PLA before branching to a fail condition.
-	TAX
-	STY $500  ; for easy debugging.
+	JSR TEST_InstructionTiming_Looped ; run the test
 	CPY #12+4 ; So let's see if this took 4 cycles.
 	BNE FAIL_InstructionTiming2
 	INX
@@ -8905,16 +8749,7 @@ TEST_InstructionTiming_Loop_iZP:
 	LDX #0
 TEST_InstructionTiming_Loop_i2ZP:
 	LDA TEST_InstructionTiming_iZP2s, X
-	STA <$50
-	TXA
-	PHA
-	LDX #0
-	LDY #0
-	JSR CycleClockBegin
-	JSR $0050 ; this takes 12 cycles + the cycles of the instruction being tested.
-	JSR CycleClockEnd
-	PLA ; PLA before branching to a fail condition.
-	TAX
+	JSR TEST_InstructionTiming_Looped ; run the test
 	STY $500  ; for easy debugging.
 	CPY #12+6 ; So let's see if this took 6 cycles.
 	BNE FAIL_InstructionTiming2
@@ -8931,17 +8766,7 @@ FAIL_InstructionTiming_Continue:
 	LDX #0
 TEST_InstructionTiming_Loop_A:
 	LDA TEST_InstructionTiming_As, X
-	STA <$50
-	TXA
-	PHA
-	LDX #0
-	LDY #0
-	JSR CycleClockBegin
-	JSR $0050 ; this takes 12 cycles + the cycles of the instruction being tested.
-	JSR CycleClockEnd
-	PLA ; PLA before branching to a fail condition.
-	TAX
-	STY $500  ; for easy debugging.
+	JSR TEST_InstructionTiming_Looped ; run the test
 	CPY #12+4 ; So let's see if this took 4 cycles.
 	BNE FAIL_InstructionTiming2
 	INX
@@ -8953,17 +8778,7 @@ TEST_InstructionTiming_Loop_A:
 	LDX #0
 TEST_InstructionTiming_Loop_A2:
 	LDA TEST_InstructionTiming_A2s, X
-	STA <$50
-	TXA
-	PHA
-	LDX #0
-	LDY #0
-	JSR CycleClockBegin
-	JSR $0050 ; this takes 12 cycles + the cycles of the instruction being tested.
-	JSR CycleClockEnd
-	PLA ; PLA before branching to a fail condition.
-	TAX
-	STY $500  ; for easy debugging.
+	JSR TEST_InstructionTiming_Looped ; run the test
 	CPY #12+6 ; So let's see if this took 4 cycles.
 	BNE FAIL_InstructionTiming2
 	INX
@@ -8975,17 +8790,7 @@ TEST_InstructionTiming_Loop_A2:
 	LDX #0
 TEST_InstructionTiming_Loop_iA:
 	LDA TEST_InstructionTiming_iAs, X
-	STA <$50
-	TXA
-	PHA
-	LDX #0
-	LDY #0
-	JSR CycleClockBegin
-	JSR $0050 ; this takes 12 cycles + the cycles of the instruction being tested.
-	JSR CycleClockEnd
-	PLA ; PLA before branching to a fail condition.
-	TAX
-	STY $500  ; for easy debugging.
+	JSR TEST_InstructionTiming_Looped ; run the test
 	CPY #12+5 ; So let's see if this took 5 cycles.
 	BNE FAIL_InstructionTiming2
 	INX
@@ -8995,17 +8800,7 @@ TEST_InstructionTiming_Loop_iA:
 	LDX #0
 TEST_InstructionTiming_Loop_iA_2:
 	LDA TEST_InstructionTiming_iAs, X
-	STA <$50
-	TXA
-	PHA
-	LDX #$FF
-	LDY #$FF
-	JSR CycleClockBegin
-	JSR $0050 ; this takes 12 cycles + the cycles of the instruction being tested.
-	JSR CycleClockEnd
-	PLA ; PLA before branching to a fail condition.
-	TAX
-	STY $500  ; for easy debugging.
+	JSR TEST_InstructionTiming_Looped_FFs ; run the test with the X and Y registers set to $FF
 	CPY #12+5 ; So let's see if this took 5 cycles.
 	BNE FAIL_InstructionTiming3
 	INX
@@ -9017,17 +8812,7 @@ TEST_InstructionTiming_Loop_iA_2:
 	LDX #0
 TEST_InstructionTiming_Loop_iAp:
 	LDA TEST_InstructionTiming_iAs_plus, X
-	STA <$50
-	TXA
-	PHA
-	LDX #0
-	LDY #0
-	JSR CycleClockBegin
-	JSR $0050 ; this takes 12 cycles + the cycles of the instruction being tested.
-	JSR CycleClockEnd
-	PLA ; PLA before branching to a fail condition.
-	TAX
-	STY $500  ; for easy debugging.
+	JSR TEST_InstructionTiming_Looped ; run the test
 	CPY #12+4 ; So let's see if this took 4 cycles.
 	BNE FAIL_InstructionTiming3
 	INX
@@ -9037,17 +8822,7 @@ TEST_InstructionTiming_Loop_iAp:
 	LDX #0
 TEST_InstructionTiming_Loop_i2Ap:
 	LDA TEST_InstructionTiming_iAs_plus, X
-	STA <$50
-	TXA
-	PHA
-	LDX #$FF
-	LDY #$FF
-	JSR CycleClockBegin
-	JSR $0050 ; this takes 12 cycles + the cycles of the instruction being tested.
-	JSR CycleClockEnd
-	PLA ; PLA before branching to a fail condition.
-	TAX
-	STY $500  ; for easy debugging.
+	JSR TEST_InstructionTiming_Looped_FFs ; run the test with the X and Y registers set to $FF
 	CPY #12+5 ; So let's see if this took 5 cycles.
 	BNE FAIL_InstructionTiming3
 	INX
@@ -9063,17 +8838,7 @@ TEST_InstructionTiming_Cont2:
 	LDX #0
 TEST_InstructionTiming_Loop_RMWiA:
 	LDA TEST_InstructionTiming_iA2s, X
-	STA <$50
-	TXA
-	PHA
-	LDX #0
-	LDY #0
-	JSR CycleClockBegin
-	JSR $0050 ; this takes 12 cycles + the cycles of the instruction being tested.
-	JSR CycleClockEnd
-	PLA ; PLA before branching to a fail condition.
-	TAX
-	STY $500  ; for easy debugging.
+	JSR TEST_InstructionTiming_Looped ; run the test
 	CPY #12+7 ; So let's see if this took 7 cycles.
 	BNE FAIL_InstructionTiming3
 	INX
@@ -9083,17 +8848,7 @@ TEST_InstructionTiming_Loop_RMWiA:
 	LDX #0
 TEST_InstructionTiming_Loop_2RMWiA:
 	LDA TEST_InstructionTiming_iA2s, X
-	STA <$50
-	TXA
-	PHA
-	LDX #$FF
-	LDY #$FF
-	JSR CycleClockBegin
-	JSR $0050 ; this takes 12 cycles + the cycles of the instruction being tested.
-	JSR CycleClockEnd
-	PLA ; PLA before branching to a fail condition.
-	TAX
-	STY $500  ; for easy debugging.
+	JSR TEST_InstructionTiming_Looped_FFs ; run the test with the X and Y registers set to $FF
 	CPY #12+7 ; So let's see if this took 7 cycles.
 	BNE FAIL_InstructionTiming3
 	INX
@@ -9108,17 +8863,7 @@ TEST_InstructionTiming_Loop_2RMWiA:
 	LDX #0
 TEST_InstructionTiming_Loop_indX:
 	LDA TEST_InstructionTiming_inX, X
-	STA <$50
-	TXA
-	PHA
-	LDX #$00
-	LDY #$00
-	JSR CycleClockBegin
-	JSR $0050 ; this takes 12 cycles + the cycles of the instruction being tested.
-	JSR CycleClockEnd
-	PLA ; PLA before branching to a fail condition.
-	TAX
-	STY $500  ; for easy debugging.
+	JSR TEST_InstructionTiming_Looped ; run the test
 	CPY #12+6 ; So let's see if this took 5 cycles.
 	BNE FAIL_InstructionTiming3
 	INX
@@ -9130,17 +8875,7 @@ TEST_InstructionTiming_Loop_indX:
 	LDX #0
 TEST_InstructionTiming_Loop_Yind:
 	LDA TEST_InstructionTiming_inY, X
-	STA <$50
-	TXA
-	PHA
-	LDX #$00
-	LDY #$00
-	JSR CycleClockBegin
-	JSR $0050 ; this takes 12 cycles + the cycles of the instruction being tested.
-	JSR CycleClockEnd
-	PLA ; PLA before branching to a fail condition.
-	TAX
-	STY $500  ; for easy debugging.
+	JSR TEST_InstructionTiming_Looped ; run the test
 	CPY #12+5 ; So let's see if this took 5 cycles.
 	BNE FAIL_InstructionTiming4
 	INX
@@ -9149,17 +8884,7 @@ TEST_InstructionTiming_Loop_Yind:
 	LDX #0
 TEST_InstructionTiming_Loop_Y2ind:
 	LDA TEST_InstructionTiming_inY, X
-	STA <$50
-	TXA
-	PHA
-	LDX #$00
-	LDY #$FF
-	JSR CycleClockBegin
-	JSR $0050 ; this takes 12 cycles + the cycles of the instruction being tested.
-	JSR CycleClockEnd
-	PLA ; PLA before branching to a fail condition.
-	TAX
-	STY $500  ; for easy debugging.
+	JSR TEST_InstructionTiming_Looped_FFs ; run the test with the X and Y registers set to $FF
 	CPY #12+6 ; So let's see if this took 6 cycles.
 	BNE FAIL_InstructionTiming4
 	INX
@@ -9722,7 +9447,7 @@ FAIL_IFlagLatency2:
 	JMP FAIL_IFlagLatency
 
 TEST_IFlagLatency_Test_C:
-	;;; Test C [Interrupt Flag Latency]: A real quick ppu open bus pre-requisite check ;;;
+	;;; Test C [Interrupt Flag Latency]: A real quick ppu IO open bus pre-requisite check ;;;
 	; Test E is pretty wild, and involves jumping to a PPU register. To prevent a crash, I need to verify that jumping there is safe.
 	LDA #$44
 	STA $2002
@@ -9757,7 +9482,7 @@ TEST_IFlagLatency_Test_C:
 	; - poll for interrupts, (IRQ Level detector is low)
 	; 4.) Dummy read, update PCH.
 	
-	; This will also branch to $3FA5, reading from PPU Open bus to grab an RTS.
+	; This will also branch to $3FA5, reading from PPU IO Open bus to grab an RTS.
 
 	; Does an IRQ occur after the branch? Let's find out!
 
@@ -9831,245 +9556,311 @@ FAIL_IFlagLatency:
 	JMP TEST_Fail
 ;;;;;;;;;;;;;;;;;
 
+
 TEST_NmiAndBrk_BRK:
-	STX <$50
-	TSX
-	JSR Clockslide_50
-	LDA $101,X ; read the flags without running PLA, since PLA pokes them a bit.
-	LDX <$50
-	STA $520,X ; Store the results at $520.
-	RTI
-
-TEST_NmiAndBrk_NMI:
-TEST_NmiAndIrq_NMI:
-	STX <$50
-	TSX
-	JSR Clockslide_50
-	LDA $101,X ; read the flags without running PLA, since PLA pokes them a bit.
-	LDX <$50
-	STA $500,X ; Store the results at $500.
-	RTI
-
-TEST_NmiAndBrk_Prep:
-	LDA #$09
-	STA $600
-	STA $700
-	LDA #$80
-	STA $601
-	STA $701
-	LDA #$4C
-	STA $602
-	STA $702
-	LDA #LOW(TEST_NmiAndBrk_BRK)
-	STA $603
-	LDA #HIGH(TEST_NmiAndBrk_BRK)	; change the IRQ pointer.
-	STA $604
-	LDA #LOW(TEST_NmiAndBrk_NMI)
-	STA $703
-	LDA #HIGH(TEST_NmiAndBrk_NMI)	; change the NMI pointer.
-	STA $704
-	RTS
-;;;;;;;
-
-TEST_NmiAndBrk:
-	JSR TEST_NmiAndBrk_Prep
-	;;; Test 1 [NMI overlap BRK]: What happens when the NMI runs during a BRK instruction? (Error 1 means BRK didn't skip the following byte) ;;;
-	; Also known as Interrupt Hijacking, this test will simply sync the CPU such that the NMI will occur in 8-A cycles. Then it will run this 16 times, incrementing A by 1 for each test.
-	; Here's how it works:
-	; After an NMI or BRK, read the value pushed to the stack, and store at <$50,X or <$60,X respectively.
-	; Then just read all the values and compare with an answer key.
-	JSR WaitForVBlank
-	SEI
-	CLC
-	JSR DisableRendering
-	LDX #0
-	LDY #0
-TEST_NmiAndBrkLoop:
-	STX <$51
-	JSR DisableNMI
-	LDA #0
-	JSR VblSync_Plus_A
-	JSR ClockslideFromWord
-	.word 29700
-	; 80 CPU cycles until VBlank.
-	JSR EnableNMI ; +31 CPU cycles. (49 cycles until VBlank)
-	LDX <$51	  ; +3
-	TXA			  ; +2 (44 cycles)
-	JSR Clockslide37_Plus_A ; + 36 + A
-	; 8-A CPU cycles until VBlank.
-	; stall for an extra 6 cycles.
-	BRK ; BRK will return *after* this upcoming INY, since it only gets compiled to [$00].
-	INY	; This should get skipped!
-	TYA
-	BNE FAIL_NmiAndBrk
-	INX ; X+=1
-	CPX #32
-	BNE TEST_NmiAndBrkLoop
-	INC <ErrorCode
-	
-	;;; Test 2 [NMI overlap BRK]: Check the answer key. ;;;
-	; And now we check with the answer key.
-	JSR DisableNMI
-	LDX #0
-TEST_NmiAndBrkAnswerLoop:
-	LDA $500,X
-	CMP TEST_NmiAndBrkAnswerKey, X
-	BNE TEST_NmiAndBrk_TryKey2
-	INX
-
-	CPX #64
-	BNE TEST_NmiAndBrkAnswerLoop
-	
-	;; END OF TEST ;;
-	LDA #1
-	RTS
-;;;;;;;
-
-TEST_NmiAndBrk_TryKey2:
-	LDX #0
-TEST_NmiAndBrkAnswerLoop2:
-	LDA $500,X
-	CMP TEST_NmiAndBrkAnswerKey_Alignment2, X
-	BNE FAIL_NmiAndBrk
-	INX
-
-	CPX #64
-	BNE TEST_NmiAndBrkAnswerLoop2
-	
-	;; END OF TEST ;;
-	LDA #1
-	RTS
-;;;;;;;
-
-
-FAIL_NmiAndBrk:
-	JMP TEST_Fail
-	
-
-TEST_NmiAndBrkAnswerKey:   
-	.byte $A5, $A5, $A4, $A5, $A4, $35, $34, $35, $34, $35, $24, $25, $24, $25, $24, $25, $24, $25, $24, $24, $24, $24, $24, $24, $24, $24, $24, $24, $24, $24, $24, $24
-	.byte $35, $35, $34, $35, $34, $00, $00, $00, $00, $00, $34, $35, $34, $35, $34, $35, $34, $35, $34, $35, $34, $35, $34, $35, $34, $35, $34, $35, $34, $35, $34, $35
-TEST_NmiAndBrkAnswerKey_Alignment2: ; CPU/PPU clock alignment 2 has different results:
-	.byte $A5, $A5, $A4, $A5, $34, $35, $34, $35, $34, $25, $24, $25, $24, $25, $24, $25, $24, $25, $24, $24, $24, $24, $24, $24, $24, $24, $24, $24, $24, $24, $24, $24
-	.byte $35, $35, $34, $35, $00, $00, $00, $00, $00, $35, $34, $35, $34, $35, $34, $35, $34, $35, $34, $35, $34, $35, $34, $35, $34, $35, $34, $35, $34, $35, $34, $35
-
-TEST_NmiAndIrq_Prep:
-	LDA #$4C
-	STA $602
-	STA $700
-	LDA #LOW(TEST_NmiAndIrq_IRQ)
-	STA $603
-	LDA #HIGH(TEST_NmiAndIrq_IRQ)	; change the IRQ pointer.
-	STA $604
-	LDA #LOW(TEST_NmiAndIrq_NMI)
-	STA $701
-	LDA #HIGH(TEST_NmiAndIrq_NMI)	; change the NMI pointer.
-	STA $702
-	LDA #$A9
-	STA $600
-	LDA #$FF
-	STA $601
-	RTS
-;;;;;;;
+	INC <$52          ; Increment $52 (We use this outside this routine to check if this routine ran at all.)
+	JSR Clockslide_50 ; We need to make sure a significantly incorrect NMI timing won't result in the value of the stack pointer getting stored in <$50
+	TSX               ; We want to read the status flags that the BRK pushed to the stack. Transfer the stack pointer to X.
+	LDA $101,X        ; Read the flags without running PLA, since PLA pokes them a bit.
+	LDX <$50          ; Load X from the loop counter.
+	STA $520,X        ; Store the results at $520, X.
+	RTI               ; Return.
+;;;;;;;;;;;;;;;;;;;;;;;
 
 TEST_NmiAndIrq_IRQ:
-	STX <Copy_X
-	TSX
-	JSR Clockslide_50
-	LDA $101,X ; read the flags without running PLA, since PLA pokes them a bit.
-	; Okay cool, now set the I flag there.
-	ORA #4
-	STA $101,X ; I'd prefer if this didn't infinitely loop, and I'd also like to not have to wait for the IRQ line to be set again, so we're not acknowledging it.
-	LDX <Copy_X
-	STA $510,X ; Store the results at $520.
-	RTI
-;;;;;;;
+	INC <$52          ; Increment $52 (We use this outside this routine to check if this routine ran at all.)
+	JSR Clockslide_50 ; We need to make sure a significantly incorrect NMI timing won't result in the value of the stack pointer getting stored in <$50
+	TSX               ; We want to read the status flags that the BRK pushed to the stack. Transfer the stack pointer to X.
+	LDA $101,X        ; Read the flags without running PLA, since PLA pokes them a bit.
+	ORA #4            ;
+	STA $101,X        ; I'd prefer if this didn't infinitely loop, and I'd also like to not have to wait for the IRQ line to be set again, so we're not acknowledging it.
+	LDX <$50          ; Load X from the loop counter.
+	STA $540,X        ; Store the results at $520, X.
+	RTI               ; Return.
+;;;;;;;;;;;;;;;;;;;;;;;
 
-TEST_NmiAndIrq_SetIRQ:
-	JSR DMASync_50CyclesRemaining
-	LDX #0		; +2
-	LDA #$8F	; +2
-	STA $4010	; +4 (enable the DMA IRQ)
-	JSR Clockslide_34 ; +34
-	RTS			; +6
-;;;;;;;
+TEST_NmiAndBrk_NMI:
+	INC <$51          ; Increment $51 (We use this outside this routine to check if this routine ran at all.)
+	JSR Clockslide_50 ; We're just copying what TEST_NmiAndBrk_BRK did for simplicity.
+	TSX               ; We want to read the status flags that the BRK pushed to the stack. Transfer the stack pointer to X.
+	LDA $101,X        ; read the flags without running PLA, since PLA pokes them a bit.
+	LDX <$50          ; Load X from the loop counter.
+	STA $500,X        ; Store the results at $500, X.
+	RTI               ; Return.
+;;;;;;;;;;;;;;;;;;;;;;;
 
+TEST_NmiAndIrq_NMI:
+	INC <$51          ; Increment $52 (We use this outside this routine to check if this routine ran at all.)
+	JSR Clockslide_50 ; We need to make sure a significantly incorrect NMI timing won't result in the value of the stack pointer getting stored in <$50
+	TSX               ; We want to read the status flags that the BRK pushed to the stack. Transfer the stack pointer to X.
+	LDA $101,X        ; Read the flags without running PLA, since PLA pokes them a bit.
+	ORA #4            ;
+	STA $101,X        ; I'd prefer if this didn't infinitely loop, and I'd also like to not have to wait for the IRQ line to be set again, so we're not acknowledging it.
+	LDX <$50          ; Load X from the loop counter.
+	STA $500,X        ; Store the results at $520, X.
+	RTI               ; Return.
+;;;;;;;;;;;;;;;;;;;;;;;
+	
+	;;;;;;;;;;;;;;;;;;;;;;;
+	;;; NMI Overlap BRK ;;;
+	;;;;;;;;;;;;;;;;;;;;;;;	
+TEST_NmiAndBrk:
+	LDA #$09                           ; We want to write `ORA #$80` at the start of the NMI/BRK routines. This would set the CPU's Negative Flag, which we can see get pushed to the stack if the interrupts are spaced out.
+	STA $600                           ; So we write to $600 and $700.
+	STA $700                           ;
+	LDA #$80                           ;
+	STA $601                           ;
+	STA $701                           ;
+	LDA #$4C                           ; JMP opcode.
+	STA $602                           ;
+	STA $702                           ;
+	LDA #Low(TEST_NmiAndBrk_BRK)       ;
+	STA $603                           ;
+	LDA #High(TEST_NmiAndBrk_BRK)      ; change the IRQ pointer.
+	STA $604                           ;
+	LDA #Low(TEST_NmiAndBrk_NMI)       ;
+	STA $703                           ;
+	LDA #High(TEST_NmiAndBrk_NMI)      ; change the NMI pointer.
+	STA $704                           ;
+	;;; Test 1 [NMI overlap BRK]: BRK should skip the following byte. ;;;
+	; This test is about Interrupt Hijacking.
+	; Here's how it works:
+	; After an NMI or BRK, read the value pushed to the stack, and store at $500,X or $520,X respectively.
+	; Then just read all the values and compare with an answer key.
+	;
+	; We're going to need to count cycles for every instruction so we can line this up.
+	; In an older form of this test, I re-synced to VBlank for every loop, and that resulted in this test taking around 11.5 seconds.
+	; I would like this updated version of this test to *not* take that long, so we're only going to sync to VBlank once and then count cycles to make the NMI land at the right time each loop.
+	LDX #0                             ; Set X to zero for this upcoming loop.
+	LDA #0                             ;
+	JSR VblSync_Plus_A                 ; Sync the next instruction to scanline 241, dot 0. (This takes upwards of a third of a second.)
+	                                   ; Rendering is already disabled.
+	                                   ; The next NMI is in one frame. (and one ppu cycle... and then one and a half more cpu cycles.)
+	LDA $2002                          ; +4 cycles, prevent the NMI from happening
+	JSR ClockslideFromWord             ; Wait until the BRK instruction would land just briefly before vblank.
+	.word 29729                        ;
+	JSR EnableNMI                      ; +25 cycles.
+	SEI                                ; Set up the flags for the test.
+	CLC                                ; Set up the flags for the test.
+	CLV                                ; Set up the flags for the test.
+	LDA #0                             ; Set up the flags for the test.
+TEST_NmiAndBrk_Loop:                   ; We intend to run 29780.66666667 CPU cycles per loop, pushing the NMI closer by 1 PPU cycle each loop.
+	NOP                                ; 2 cycles of padding.
+	BRK                                ; BRK will return *after* this upcoming INY, since it only gets compiled to [$00]. 180 CPU cycles will pass before the INX instruction.
+	INY	                               ; This should get skipped! I repeat: you should not execute this INY instruction. The RTI instruction will return the PC to the INX instruction.
+	INC <$50                           ; +3 cycles, Address $50 is the loop counter.
+	LDA <$51                           ; +3
+	BNE TEST_NmiAndBrk_ConfirmNMI      ; +3 or +90
+	                                   ; We have just confirmed the NMI did not happen, which means we need to add an additional 87 CPU cycles. (+1 because the branch here was not taken)
+	JSR Clockslide_100Minus12          ; Stall for 88 cycles.
+TEST_NmiAndBrk_ConfirmNMI:             ;
+	LDA <$52                           ; +3
+	BNE TEST_NmiAndBrk_ConfirmBRK      ; +3 or +90
+	                                   ; We have just confirmed the BRK did not happen, which means we need to add an additional 87 CPU cycles. (+1 because the branch here was not taken)
+	JSR Clockslide_100Minus12          ; Stall for 88 cycles.
+TEST_NmiAndBrk_ConfirmBRK:             ;
+	                                   ; At this point, we have ran 194 cycles. (not including the NOP at the top of the loop)
+	JSR DisableNMI                     ; 30 CPU cycles.
+	LDX <$50                           ; +3, load X from the loop counter.
+	CPX #$20                           ; +2, Check if X=20, in which case we're done here.
+	BEQ TEST_NmiAndBrk_PostLoop        ; else, +2	
+	CPY #0                             ;
+	BNE FAIL_NmiAndBrk                 ;
+	                                   ; If you count all the CPU cycles of the instructions in this loop, then we have exactly 29510 CPU cycles to get rid of in order to make this loop happen 1 ppu cycle later each iteration relative to vblank.
+	JSR ClockslideFromWord             ;
+	.word 29501                        ;	
+	JSR EnableNMI                      ; 30 CPU cycles.
+	LDA #0                             ; +2
+	STA <$51                           ; +3
+	STA <$52                           ; +3
+	CLC                                ; +2
+	JMP TEST_NmiAndBrk_Loop            ; +3 and loop.
+	                                   ;
+TEST_NmiAndBrk_PostLoop:               ;
+	INC <ErrorCode                     ;
+	
+;;; Test 2 [NMI overlap BRK]: Check the answer key ;;;
 
+	LDX #0                             ; Reset X to check the table.
+TEST_NmiAndBrk_AnswerNMILoop:          ;
+	LDA $500, X                        ; Read from the data in RAM
+	CMP TEST_NmiAndBrk_AnswerNMI, X    ; Compare with the answer key.
+	BNE TEST_NmiAndBrk_AnswerLoopOff   ; If it doesn't match the key, check if everything is off by one ppu cycle. A specific CPU/PPU clock alignment can do that. 
+	INX                                ; X++
+	CPX #$20                           ; Loop until X = $20
+	BNE TEST_NmiAndBrk_AnswerNMILoop   ;
+	LDX #0                             ; Reset X to check this next table.
+TEST_NmiAndBrk_AnswerBRKLoop:          ;
+	LDA $520, X                        ;
+	CMP TEST_NmiAndBrk_AnswerBRK, X    ;
+	BNE FAIL_NmiAndBrk                 ; If the first one was not off by one, and this one was, then that's a fail.
+	INX                                ;
+	CPX #$20                           ;
+	BNE TEST_NmiAndBrk_AnswerBRKLoop   ;
+	;; End Of Test ;;                  ;
+	LDA #1                             ;
+	RTS                                ;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+TEST_NmiAndBrk_AnswerLoopOff:          ;
+	LDX #0                             ;
+TEST_NmiAndBrk_AnswerNMILoopOff:       ;
+	LDA $500, X                        ;
+	CMP TEST_NmiAndBrk_AnswerNMI+1, X  ;
+	BNE FAIL_NmiAndBrk                 ;
+	INX                                ;
+	CPX #$20                           ;
+	BNE TEST_NmiAndBrk_AnswerNMILoopOff;
+	LDX #0                             ;
+TEST_NmiAndBrk_AnswerBRKLoopOff:       ;
+	LDA $520, X                        ;
+	CMP TEST_NmiAndBrk_AnswerBRK+1, X  ;
+	BNE FAIL_NmiAndBrk                 ; If the first one was not off by one, and this one was, then that's a fail.
+	INX                                ;
+	CPX #$20                           ;
+	BNE TEST_NmiAndBrk_AnswerBRKLoopOff;
+	;; End Of Test ;;                  ;
+	LDA #1                             ;
+	RTS                                ;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+FAIL_NmiAndBrk:
+	JMP TEST_Fail	
+	
+TEST_NmiAndBrk_AnswerNMI:
+	.byte $A4, $A4, $A4, $A4, $A4, $A4, $A4, $A4, $A4, $A4, $36, $36, $36, $36, $36, $36, $36, $36, $36, $36, $36, $36, $36, $36, $36, $26, $26, $26, $26, $26, $26, $26, $26
+TEST_NmiAndBrk_AnswerBRK:
+	.byte $36, $36, $36, $36, $36, $36, $36, $36, $36, $36, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $36, $36, $36, $36, $36, $36, $36, $36
+
+	;;;;;;;;;;;;;;;;;;;;;;;
+	;;; NMI Overlap IRQ ;;;
+	;;;;;;;;;;;;;;;;;;;;;;;	
 TEST_NmiAndIrq:
-	JSR TEST_NmiAndIrq_Prep
-	JSR TEST_NmiAndIrq_SetIRQ
-	; Great! now we set the I flag so this IRQ never runs until we need it.
-	SEI
-	; This is very similar to the NMI and BRK test ,except instead of a BRK, we just have an IRQ to occur.
-	JSR DisableRendering
-	LDX #0
-TEST_NmiAndIrqLoop:
-	STX <Copy_X
-	JSR DisableNMI
-	LDA #0
-	JSR VblSync_Plus_A
-	JSR ClockslideFromWord
-	.word 29700
-	; 80 CPU cycles until VBlank.
-	JSR EnableNMI ; +31 CPU cycles. (49 cycles until VBlank)
-	LDA Copy_X	  ; +3
-	JSR Clockslide37_Plus_A ; + 36 + A
-	; 8-A CPU cycles until VBlank.
-	; stall for an extra 6 cycles.
-	CLI
-	LDA #0	; set the zero flag.
-	; Assuming you passed the Interrupt flag latency test, the IRQ will occur here!
-	NOP
-	LDX <Copy_X	  ; +3
-	INX ; X+=1
-	CPX #16
-	BNE TEST_NmiAndIrqLoop
-	
-	LDA #0
-	STA $4010 ; acknowledge the IRQ, now that we're done.
-	SEI
-	
-	;;; Test 1 [NMI and IRQ]: Check the answer key. ;;;
-	JSR DisableNMI
-	LDX #0
-TEST_NmiAndIrqAnswerLoop:
-	LDA $500,X
-	CMP TEST_NmiAndIqrAnswerKey, X
-	BNE TEST_NmiAndIrq_TryAlignment2
-	INX
-	CPX #32
-	BNE TEST_NmiAndIrqAnswerLoop
-	
-	;; END OF TEST ;;
-	LDA #1
-	RTS
-	
-TEST_NmiAndIrq_TryAlignment2:
-	LDX #0
-TEST_NmiAndIrqAnswerLoop2:
-	LDA $500,X
-	CMP TEST_NmiAndIqrAnswerKey_Alignment2, X
-	BNE FAIL_NmiAndIqr
-	INX
-	CPX #32
-	BNE TEST_NmiAndIrqAnswerLoop2
-	
-	;; END OF TEST ;;
-	LDA #1
-	RTS
-;;;;;;;
+	LDA #$09                           ; We want to write `ORA #$80` at the start of the NMI/BRK routines. This would set the CPU's Negative Flag, which we can see get pushed to the stack if the interrupts are spaced out.
+	STA $600                           ; So we write to $600 and $700.
+	STA $700                           ;
+	LDA #$80                           ;
+	STA $601                           ;
+	STA $701                           ;
+	LDA #$4C                           ; JMP opcode.
+	STA $602                           ;
+	STA $702                           ;
+	LDA #Low(TEST_NmiAndIrq_IRQ)       ;
+	STA $603                           ;
+	LDA #High(TEST_NmiAndIrq_IRQ)      ; change the IRQ pointer.
+	STA $604                           ;
+	LDA #Low(TEST_NmiAndIrq_NMI)       ;
+	STA $703                           ;
+	LDA #High(TEST_NmiAndIrq_NMI)      ; change the NMI pointer.
+	STA $704                           ;
+	;;; Test 1 [NMI overlap IRQ]: What happens when the NMI runs during an IRQ? ;;;
+	; This test is also about Interrupt Hijacking, but with an IRQ this time.
+	; Here's how it works:
+	; After an NMI or IRQ, read the value pushed to the stack, and store at $500,X or $520,X respectively.
+	; Then just read all the values and compare with an answer key.
+	;
+	; We're going to need to count cycles for every instruction so we can line this up.
+	; In an older form of this test, I re-synced to VBlank for every loop, and that resulted in this test taking around 11.5 seconds.
+	; I would like this updated version of this test to *not* take that long, so we're only going to sync to VBlank once and then count cycles to make the NMI land at the right time each loop.
+	JSR DMASync_50CyclesRemaining      ; Enable the DMC
+	LDA #$8F                           ;
+	STA $4010                          ; Enable the DMC IRQ
+	SEI                                ; And prevent the IRQ from occurring.
+	LDX #0                             ; Set X to zero for this upcoming loop.
+	LDA #0                             ;
+	JSR VblSync_Plus_A                 ; Sync the next instruction to scanline 241, dot 0. (This takes upwards of a third of a second.)
+	                                   ; Rendering is already disabled.
+	                                   ; The next NMI is in one frame. (and one ppu cycle... and then one and a half more cpu cycles.)
+	LDA $2002                          ; +4 cycles, prevent the NMI from happening
+	JSR ClockslideFromWord             ; Wait until the IRQ instruction would land just briefly before vblank.
+	.word 29729                        ;
+	JSR EnableNMI                      ; +25 cycles.
+	CLC                                ; Set up the flags for the test.
+	CLV                                ; Set up the flags for the test.
+	LDA #0                             ; Set up the flags for the test.
+TEST_NmiAndIrq_Loop:                   ; We intend to run 29780.66666667 CPU cycles per loop, pushing the NMI closer by 1 PPU cycle each loop.
+	CLI                                ; Enable interrupts.
+	NOP                                ; 2 cycles of padding.
+	; The IRQ goes here.               ;
+	SEI                                ;
+	INC <$50                           ; +3 cycles, Address $50 is the loop counter.
+	LDA <$51                           ; +3
+	BNE TEST_NmiAndIrq_ConfirmNMI      ; +3 or +96
+	                                   ; We have just confirmed the NMI did not happen, which means we need to add an additional 93 CPU cycles. (+1 because the branch here was not taken)
+	JSR Clockslide_45                  ; Stall for 95 cycles.
+	JSR Clockslide_50                  ;
+TEST_NmiAndIrq_ConfirmNMI:             ;
+	LDA <$52                           ; +3
+	BNE TEST_NmiAndIrq_ConfirmIRQ      ; +3 or +96
+	                                   ; We have just confirmed the IRQ did not happen, which means we need to add an additional 93 CPU cycles. (+1 because the branch here was not taken)
+	JSR Clockslide_45                  ; Stall for 95 cycles.
+	JSR Clockslide_50                  ;
+TEST_NmiAndIrq_ConfirmIRQ:             ;
+	JSR DisableNMI                     ; 30 CPU cycles.
+	LDX <$50                           ; +3, load X from the loop counter.
+	CPX #$40                           ; +2, Check if X=20, in which case we're done here.
+	BEQ TEST_NmiAndIrq_PostLoop        ; else, +2	
+	                                   ; If you count all the CPU cycles of the instructions in this loop, then we have exactly 29510 CPU cycles to get rid of in order to make this loop happen 1 ppu cycle later each iteration relative to vblank.
+	JSR ClockslideFromWord             ;
+	.word 29490                        ;	
+	JSR EnableNMI                      ; 30 CPU cycles.
+	LDA #0                             ; +2
+	STA <$51                           ; +3
+	STA <$52                           ; +3
+	JMP TEST_NmiAndIrq_Loop            ; +3 and loop.
+	                                   ;
+TEST_NmiAndIrq_PostLoop:               ;
+	LDX #0                             ; Reset X to check the table.
+TEST_NmiAndIrq_AnswerNMILoop:          ;
+	LDA $500, X                        ; Read from the data in RAM
+	CMP TEST_NmiAndIrq_AnswerNMI, X    ; Compare with the answer key.
+	BNE TEST_NmiAndIrq_AnswerLoopOff   ; If it doesn't match the key, check if everything is off by one ppu cycle. A specific CPU/PPU clock alignment can do that. 
+	INX                                ; X++
+	CPX #$40                           ; Loop until X = $40
+	BNE TEST_NmiAndIrq_AnswerNMILoop   ;
+	LDX #0                             ; Reset X to check this next table.
+TEST_NmiAndIrq_AnswerIRQLoop:          ;
+	LDA $540, X                        ;
+	CMP TEST_NmiAndIrq_AnswerIRQ, X    ;
+	BNE FAIL_NmiAndIrq                 ; If the first one was not off by one, and this one was, then that's a fail.
+	INX                                ;
+	CPX #$40                           ;
+	BNE TEST_NmiAndIrq_AnswerIRQLoop   ;
+	;; End Of Test ;;                  ;
+	LDA #1                             ;
+	RTS                                ;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+TEST_NmiAndIrq_AnswerLoopOff:          ;
+	LDX #0                             ;
+TEST_NmiAndIrq_AnswerNMILoopOff:       ;
+	LDA $500, X                        ;
+	CMP TEST_NmiAndIrq_AnswerNMI+1, X  ;
+	BNE FAIL_NmiAndIrq                 ;
+	INX                                ;
+	CPX #$40                           ;
+	BNE TEST_NmiAndIrq_AnswerNMILoopOff;
+	LDX #0                             ;
+TEST_NmiAndIrq_AnswerIRQLoopOff:       ;
+	LDA $540, X                        ;
+	CMP TEST_NmiAndIrq_AnswerIRQ+1, X  ;
+	BNE FAIL_NmiAndIrq                 ; If the first one was not off by one, and this one was, then that's a fail.
+	INX                                ;
+	CPX #$40                           ;
+	BNE TEST_NmiAndIrq_AnswerIRQLoopOff;
+	;; End Of Test ;;                  ;
+	LDA #1                             ;
+	RTS                                ;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
-TEST_NmiAndIqrAnswerKey:
-	.byte $A5, $A5, $22, $23, $22, $23, $22, $23, $22, $21, $20, $25, $24, $25, $24, $25
-	.byte $27, $27, $26, $27, $26, $27, $26, $27, $26, $25, $24, $27, $26, $27, $26, $27
+FAIL_NmiAndIrq:
+	JMP TEST_Fail	
 	
-TEST_NmiAndIqrAnswerKey_Alignment2:
-	.byte $A5, $23, $22, $23, $22, $23, $22, $23, $20, $21, $24, $25, $24, $25, $24, $25
-	.byte $27, $27, $26, $27, $26, $27, $26, $27, $24, $25, $26, $27, $26, $27, $26, $27
+TEST_NmiAndIrq_AnswerNMI:
+	.byte $A4, $A4, $A4, $A4, $A4, $A4, $A4, $A4, $A4, $A4, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26
+	.byte $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26
 
-FAIL_NmiAndIqr:
-	JMP TEST_Fail
-;;;;;;;;;;;;;;;;;
+TEST_NmiAndIrq_AnswerIRQ:
+	.byte $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
+	.byte $00, $00, $00, $00, $00, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26
 
 
 
@@ -10336,15 +10127,15 @@ TEST_FrameCounterIRQ:
 	; (get) [Read Opcode: $1F]
 	; (put) [Read Operand: $15]
 	; (get) [Read Operand: $40]
-	; (put) [Read $4015] (this is a get cycle, so clear bit 6 of 4015)
-	; (get) [Read $4015] (bit 6 was already cleared before the read.)
+	; (put) [Read $4015] (this is a put cycle, so afterwards, as the APU transitions into a get cycle, clear bit 6 of 4015)
+	; (get) [Read $4015] (bit 6 was just cleared before the read.)
 	;
 	; And here's what will happen in this test:
 	; (put) [Read Opcode: $1F]
 	; (get) [Read Operand: $15]
 	; (put) [Read Operand: $40]
-	; (get) [Read $4015] (this is a put cycle, so bit 6 of 4015 will not be cleared until after the next cycle.)
-	; (put) [Read $4015] (bit 6 was still set when this was read. *Now* we clear bit 6 of $4015.)
+	; (get) [Read $4015] (this is a get cycle. The APU will not clear bit 6 of 4015 until after the next cycle.)
+	; (put) [Read $4015] (bit 6 was still set when this was read. After this cycle, as the APU transitions into a get cycle, we clear bit 6 of $4015.)
 	;
 	; And of course, in the event of a regular non-double-read, $4015 will still only clear bit 6 on the next get cycle,
 	; so you probably want to clear bit 6 inside the APU cycle code of your emulator, and not in your "read $4015" code.
@@ -10422,7 +10213,7 @@ TEST_FrameCounterIRQ_Continue:
 	BEQ FAIL_FrameCounterIRQ2
 	INC <ErrorCode
 
-	;;; Test C [APU Frame Counter IRQ]: Test the timing of the IRQ flag. (If the write occurs on a "put" CPU cycle, the IRQ is delayed by 1 CPU cycle) ;;;
+	;;; Test C [APU Frame Counter IRQ]: Test the timing of the IRQ flag. (If the write occurs on a "get" CPU cycle, the IRQ is delayed by 1 CPU cycle) ;;;
 	JSR WaitForVBlank
 	LDA #02
 	STA $4014 ; sync CPU with "get" cycle
@@ -11284,7 +11075,7 @@ TEST_DeltaModulationChannelTestILoop:
 	STA $4013 ; 1 byte sample.
 	LDA #$10
 	STA $4015 ; Enable DMC
-	LDA $4015 ; Immediately read from $4015: (There's a 50% chance the DMA occurs when the address bus is pointing to $4015. That doesn't cahnge anything though.)
+	LDA $4015 ; Immediately read from $4015: (There's a 50% chance the DMA occurs when the address bus is pointing to $4015. That doesn't change anything though.)
 	AND #$90  ; The IRQ flag should be set, and the sample should have ended.
 	CMP #$80
 	BNE FAIL_DeltaModulationChannel3
@@ -11678,83 +11469,22 @@ FAIL_DMC_Conflicts:
 	JMP FAIL_AndDisableAudioChannels
 ;;;;;;;;;;;;;;;;;
 
-TEST_ImpliedDummyRead_BRKed:
-	; This is where the PC *should* go after reading an opcode from $4015.
+TEST_ImpliedDummyRead_BRKed:; This is where the PC *should* go after reading an opcode from $4015 during this test.
+	PLA
+	AND #$10 ; Check if we ran a BRK or if this was an IRQ.
+	BEQ TEST_ImpliedDummyReadIRQed ; (This is needed when verifying the dummy read of the RTI instruction.)
+	PHA
+	LDX <Copy_SP
+	TXS
+	INC <$60 ; Mark address $60 as 1, indicating that we ran a BRK.
+	JMP TEST_ImpliedDummyRead_Post ; And jump back to where you should go.
+
+TEST_ImpliedDummyReadIRQed:
 	PLA
 	PLA
-	PLA; pull off 3 bytes from the BRK instruction.
-	PLA
-	PLA
-	PLA; pull off 3 more bytes from the JSR and PHA instructions.
-	LDA #1
-	STA <$60	; write to $51. $50 currently has the backup of address $A5 in it.
-	JMP TEST_ImpliedDummyRead_Post
-	
-TEST_ImpliedDummyRead_BRKed2:
-	; This is where the PC *should* go after reading an opcode from $2021.
-	PLA
-	PLA
-	PLA; pull off 3 bytes from the BRK instruction.
-	PLA
-	PLA; pull off 2 more bytes from the JSR instruction.
-	PLA
-	PLA; pull off 2 more bytes from the other JSR instruction.
-	LDA #1
-	STA <$60	; write to $60. $50 currently has the backup of address $A5 in it.
-	JMP TEST_ImpliedDummyRead_Post2
-	
-TEST_ImpliedDummyRead_BRKed3:
-	; This is where the PC *should* go after reading an opcode from $4015 during the third loop of tests.
-	PLA
-	PLA; pull off 2 bytes from the RTS prep.
-	PLA
-	PLA; pull off 2 bytes from the JSR
-	PLA
-	PLA
-	PLA; pull off 3 more bytes from the RTI.
-	LDA #1
-	STA <$60	; write to $51. $50 currently has the backup of address $A5 in it.
-	JMP TEST_ImpliedDummyRead_PostPHP
-	
-TEST_ImpliedDummyRead_BRKed4:
-	; This is where the PC *should* go after reading an opcode from $4015 during the third loop of tests.
-	PLA
-	PLA
-	PLA; pull off 3 bytes from the BRK instruction.
-	PLA
-	PLA
-	PLA; pull off 3 more bytes from the JSR and PHA instructions.
-	LDA #1
-	STA <$60	; write to $51. $50 currently has the backup of address $A5 in it.
-	JMP TEST_ImpliedDummyRead_PostPHA
-	
-TEST_ImpliedDummyRead_BRKed5:
-	; This is where the PC *should* go after reading an opcode from $4015 during the third loop of tests.
-	PLA
-	PLA
-	PLA; pull off 3 bytes from the BRK instruction.
-	PLA
-	PLA; pull off 2 more bytes from the JSR instruction.
-	PLA
-	PLA; pull off 2 more bytes from the JSR instruction.
-	LDA #1
-	STA <$60	; write to $51. $50 currently has the backup of address $A5 in it.
-	JMP TEST_ImpliedDummyRead_Post5
-	
-TEST_ImpliedDummyRead_BRKed6:
-	; This is where the PC *should* go after reading an opcode from $4015 during the third loop of tests.
-	PLA
-	; Check if we ran a BRK or if this was an IRQ.
-	AND #$10
-	BEQ TEST_ImpliedDummyReadIRQed6
-	PLA
-	PLA; pull off 3 bytes from the RTI prep.
-	PLA
-TEST_ImpliedDummyReadIRQed6:
-	PLA
-	PLA; pull off 3 more bytes from the BRK.
-	; no need to write to $60 for this one.
-	JMP TEST_ImpliedDummyRead_Post6
+	JMP TEST_ImpliedDummyRead_Post ; And jump back to where you should go.
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
 	
 Test_ImpliedDummyRead_WaitForFrameCounterFlag:
 	LDX <Copy_X			; +2 cycles (This makes it easier to follow in a tracelog.)
@@ -11775,13 +11505,184 @@ Test_ImpliedDummyRead_WaitForFrameCounterFlag:
 	JSR Clockslide_38
 	RTS
 ;;;;;;;
+
+ImpliedDummyRead_NoBit5:
+	JSR DMASyncWith48	; 50 cycles until DMA.
+	JSR Test_ImpliedDummyRead_WaitForFrameCounterFlag
+	JSR Clockslide_36	;19 cycles until DMA.
+	LDA #HIGH(TEST_ImpliedDummyRead_Post)
+	PHA
+	LDA #LOW(TEST_ImpliedDummyRead_Post)
+	PHA
+	TSX	; For the TXS test.
+	DEX	; Also DEX since we're gonna PHA before the TXS runs.
+	LDA #$A4 ; 3 cycles until DMA
+	JMP $400F; [Read opcode] [Read operand] [Read operand] 
+	; [DMC DMA, data bus = $48]
+	; PHA [data bus = A (A = $A4)] [also dummy read.]
+	; LDY <$A4 [Read opcode] [Read operand] [read address $A4, a value of $A5]
+	; LDA <$A5 [Read opcode] [Read operand] [Read address $A5, the opcode we want to test.]
+	; NOP [Read Opcode] [Dummy Read $4015 (This should clear the Frame Counter interrupt.)]
+	; [Read opcode from $4015. Hopefully, a BRK.]
+
+ImpliedDummyRead_Bit5:
+	JSR DMASyncWithA5	; 50 cycles until DMA.
+	JSR Test_ImpliedDummyRead_WaitForFrameCounterFlag ; wait for the APU frame counter IRQ flag to be set. 55 cycles until DMA.
+	JSR Clockslide_47; waste 47 cycles from clockslides. 8 cycles until DMA
+	LDA #$A5 ; 6 cycles until DMA
+	JSR $4012; [Read opcode] [Read operand] [Dummy Read] [Push PCH] [Push PCL] [Read operand] 
+	; [DMC DMA, data bus = $A5]
+	; LDA <$A5 [Read opcode] [Read operand] [read address $A5, Data bus = the opcode of the instruction we want to test.]
+	; NOP [Read Opcode] [Dummy Read $4015 (This should clear the Frame Counter interrupt.)]
+	; [Read opcode from $4015. Hopefully, a JSR.]
+	; And here's how the JSR instruction will work:
+	; [Read $4015: 20] [Read $4016: 21] [dummy read stack] [Push PCH: 40] [Push PHL: 16] [read $4017: 00]
+	; Keep in mind, the open bus value when reading controller 2 will be 16, which gets masked away, as only the upper 3 bits of controller 2 matter.
+	;	- Or if this is a top-loader console, bit 2 is also open bus, so the read from $4017 will return $04. Address $0421 is also $00.
+	;
+	JMP TEST_ImpliedDummyRead_Post
+
+
+ImpliedDummyRead_PLP_PLA: ; PLP, PLA
+	JSR DMASyncWith48	; 50 cycles until DMA.
+	JSR Test_ImpliedDummyRead_WaitForFrameCounterFlag
+	JSR Clockslide_39; 99 cycles from clockslides. 19 cycles until DMA
+	LDA #HIGH(TEST_ImpliedDummyRead_Post-1) ; 17 cycles until DMA
+	PHA		 ; 15 cycles until DMA
+	LDA #LOW(TEST_ImpliedDummyRead_Post-1) ; 11 cycles until DMA
+	PHA		 ; 12 cycles until DMA
+	LDA <$A5 ; 6 cycles until DMA
+	JMP $4013; [Read opcode] [Read operand] [Dummy Read] [Push PCH] [Push PCL] [Read operand] 
+	; [DMC DMA, data bus = $48]
+	; PHA [data bus = A (A = the opcode we want to test)] [also dummy read.]
+	; PLA [Read Opcode] [Dummy Read $4015 (This should clear the Frame Counter interrupt.)] [Dummy Read from stack (no way to test for this)] [Pull A from stack]
+	; [Read opcode from $4015. Hopefully, a BRK.]
+
+ImpliedDummyRead_PHP: ; PHP
+	; PHP should push $3C to the stack, so an RTS instruction (failing the test) would "return" to address $063C:
+	LDA #$4C
+	STA $063C
+	LDA #HIGH(TEST_ImpliedDummyRead_Post)
+	STA $063D
+	LDA #LOW(TEST_ImpliedDummyRead_Post)
+	STA $063E
+
+	JSR DMASyncWith68	; 50 cycles until DMA.
+	JSR Test_ImpliedDummyRead_WaitForFrameCounterFlag
+	JSR Clockslide_40; 99 cycles from clockslides. 19 cycles until DMA
+	LDA #06 ; 17 cycles until DMA (RTS fail-safe return to page 6)
+	PHA		 ; 15 cycles until DMA
+	LDX #$A5
+	LDA #$A6 ; 6 cycles until DMA
+	PHA
+	; Despite PHA's opcode not having bit 5 set, writing A5 will set that bit.
+	JMP $400F; [Read opcode] [Read operand] [Dummy Read] [Push PCH] [Push PCL] [Read operand] 
+	; [DMC DMA, data bus = $68]
+	; PLA [Pull off A6] [also dummy read.] (4 cycles)
+	; LDX <$A6 [Read opcode] [Read operand] [read address $A6, Data bus = $A5.] (3)
+	; LDA <$A5 [Read opcode] [Read operand] [read address $A5, Data bus = the opcode of the instruction we want to test.] (3)
+	; PHP [Read Opcode] [Dummy Read $4015 (This should clear the Frame Counter interrupt.)] [Push Processor ($3C) to stack]
+	; [Read opcode from $4015. Hopefully, a JSR.]
+	
+ImpliedDummyRead_PHA: ; PHA
+	JSR DMASyncWith68	; 50 cycles until DMA.
+	JSR Test_ImpliedDummyRead_WaitForFrameCounterFlag
+	JSR Clockslide_35; 99 cycles from clockslides. 19 cycles until DMA
+	LDA #HIGH(TEST_ImpliedDummyRead_Post)
+	PHA
+	LDA #LOW(TEST_ImpliedDummyRead_Post)
+	PHA
+	LDX #$A5
+	LDA #$A6 ; 6 cycles until DMA
+	PHA
+	; Despite PHA's opcode not having bit 5 set, writing A5 will set that bit.
+	JMP $400F; [Read opcode] [Read operand] [Dummy Read] [Push PCH] [Push PCL] [Read operand] 
+	; [DMC DMA, data bus = $48]
+	; PLA [Pull off A6] [also dummy read.] (4 cycles)
+	; LDX <$A6 [Read opcode] [Read operand] [read address $A6, Data bus = $A5.] (3)
+	; LDA <$A5 [Read opcode] [Read operand] [read address $A5, Data bus = the opcode of the instruction we want to test.] (3)
+	; PHA [Read Opcode] [Dummy Read $4015 (This should clear the Frame Counter interrupt.)] [Push A ($48) to stack]
+	; [Read opcode from $4015. Hopefully, a BRK.]
+	
+TEST_ImpliedDummyRead_Check:
+	STA <$A5 ; Store the opcode you want to test.
+	TSX
+	STX <Copy_SP
+	
+	LDA #0
+	STA <$60 ; address $60 will be a 1 if we executed a BRK, and a 0 if we executed an RTI
+	JSR ReadController1 ; We need controller 1 to be fully clocked, and controller 2 unclocked.
+	
+	; To make a long story short, we're going to be executing code from open bus.
+	; This code will ideally lead to a BRK, but hey- check this out! Some of the instructions we're testing can change the stack pointer!
+	; And also we need to make sure the dummy read on $4015 lands on a specific alignment of the APU cycle.
+	; Anyway, some instructions can easily re-use the same routine as other instructions, but once we start checking PHP, PHA, PLP, PLA, RTI, BRK, and RTS, we need unique functions for most of these.
+	; This subroutine determines which function to run based on the value of hte opcode we're testing for.
+	
+	LDA #$A5 ;
+	STA <$A6 ; Make sure address $A6 has the value $A5. Open bus tomfoolery, such that opcode $A6 (LDY ZeroPage) will read $A5 from address $A6, leading to an LDA ZeroPage instruction on address $A5, reading the opcode we want to test.
+	STA <$A4 ; Make sure address $A4 has the value $A5. Open bus tomfoolery, such that opcode $A4 (LDX ZeroPage) will read $A5 from address $A4, leading to an LDA ZeroPage instruction on address $A5, reading the opcode we want to test.
+	
+	LDA <$A5 ; Check the opcode
+	AND #$20 ; Is bit 5 set? That changes the value read from $4015, so we need to test these separately.
+	BNE TEST_ImpliedDummyRead_Check_Bit5
+
+	LDA <$A5 ; Okay, so bit 5 is not set. Is this a BRK instruction?
+	CMP #$08 ; PHP?
+	BEQ TEST_ImpliedDummyRead_Check_PHP
+	CMP #$48 ; PHA?
+	BEQ TEST_ImpliedDummyRead_Check_PHA
+	
+	JMP ImpliedDummyRead_NoBit5 ; Okay cool, it's actually just a regular implied-addressed instruction without bit 5 set. Run the standard routine.
+
+TEST_ImpliedDummyRead_Check_PHP:
+	JMP ImpliedDummyRead_PHP ; Run the version of the test that is specialized for the PHP instructions.
+TEST_ImpliedDummyRead_Check_PHA:
+	JMP ImpliedDummyRead_PHA ; Run the version of the test that is specialized for the PHA instructions.
+
+TEST_ImpliedDummyRead_Check_Bit5:
+
+	LDA <$A5 ; Okay, so bit 5 is set. Is this a PLP instruction?
+	CMP #$28 ; PLP?
+	BEQ TEST_ImpliedDummyRead_Check_PLP_PLA
+	CMP #$68 ; PLA?
+	BEQ TEST_ImpliedDummyRead_Check_PLP_PLA
+
+	JMP ImpliedDummyRead_Bit5 ; Okay cool, it's actually just a regular implied-addressed instruction with bit 5 set. Run the standard bit-5-set routine.
+
+TEST_ImpliedDummyRead_Check_PLP_PLA:
+	JMP ImpliedDummyRead_PLP_PLA ; Run the version of the test that is specialized for the BRK and RTI instructions.
+
+
+	NOP ; Some loops might jump a byte early in the event of failure.
+TEST_ImpliedDummyRead_Post:
+
+	LDA <$A5 ; Now we evaluate the results of the test. Real quick, BRK, RTI, JSR, and RTS don't actually move the PC away before the double-read from $4015, so let's read from $4015 to check if the dummy read occurred.
+	BEQ TEST_ImpliedDummyRead_Eval_BRK_RTI_RTS
+	CMP #$40 ; RTI?
+	BEQ TEST_ImpliedDummyRead_Eval_BRK_RTI_RTS
+	CMP #$60 ; RTS?
+	BEQ TEST_ImpliedDummyRead_Eval_BRK_RTI_RTS
+	; Okay cool. If not one of those, the BRK routine (only runs if the dummy read occurred) will write $01 to address $60.
+	LDA <$60
+	RTS
+
+TEST_ImpliedDummyRead_Eval_BRK_RTI_RTS:
+	LDA $4015  ; Check bit 6
+	AND #$40
+	EOR #$40 ; And flip this bit, so if it *was* a 1, then you fail.
+	RTS
+;;;;;;;
+
 	
 TEST_ImpliedDummyRead_BackupRAM:
-		; Let's copy this value to somewhere that won't get overwritten.
+	; Let's copy this value to somewhere that won't get overwritten.
 	LDX #0
 TEST_IDR_BackupRAM_loop:
 	LDA <$00, X
 	STA $700, X
+	LDA #0
+	STA <$00, X
 	INX
 	BNE TEST_IDR_BackupRAM_loop
 	RTS
@@ -11844,12 +11745,12 @@ FAIL_ImpliedDummyRead1:
 ;;;;;;;;;;;;;;;;;
 TEST_ImpliedDummyReadPreReqContinue:
 	;;; Test 3 [Implied Dummy Reads]: Prerequisite check. Does a modified version of DMA + Open Bus pass? ;;;
-	LDA <result_DMCDMASync_PreTest	; If this emulator fails the pre-test for the DMA sync routine, then don't even bother trying.
+	LDA $700+result_DMCDMASync_PreTest	; If this emulator fails the pre-test for the DMA sync routine, then don't even bother trying.
 	CMP #1
 	BNE FAIL_ImpliedDummyRead1
 	; I specifically need to know if the DMA + Open bus test would pass if I also stall long enough for the Frame Counter Interrupt Flag. It should still be in sync, and all that.
 	JSR DMASyncWith48
-	LDX <Copy_X			; +2 cycles (This makes it easier to follow in a tracelog.)
+	LDX <Copy_X			; +3 cycles (This makes it easier to follow in a tracelog.)
 	LDA #$4F			; +2 cycles.
 	STA $4010			; +4 cycles. Make this sample loop.
 	LDA #$00			; +2 cycles.
@@ -11860,7 +11761,7 @@ TEST_ImpliedDummyReadPreReqContinue:
 	STA $4010			; +4 cycles. Make this stop looping.
 	NOP	; stall for 2 cycles.
 	SEI ; set interrupt flag.
-	; 107 cycles until DMA
+	; 108 cycles until DMA
 	JSR Clockslide_100;  8 cycles until DMA
 	LDA #$A5 ; 6 cycles until DMA
 	LDA $4000
@@ -11897,7 +11798,7 @@ TEST_ImpliedDummyReadPreReqContinue:
 	; Check the open bus bits of the controller port.
 	JSR WaitForVBlank
 	LDA #$F0
-	STA $2002	; Set the PPU data bus to $F0
+	STA $2002	; Set the PPU IO bus to $F0
 	LDX #$17
 	LDA $3FFF, X ; dummy read $2006. (The data bus is now $F0) The offset moves the address bus to $4016, reading from controller 1 when the data bus was $F0.
 	AND #$E0
@@ -11939,7 +11840,7 @@ TEST_ImpliedDummyReadPreReqContinue:
 	; And that should be all the pre-requisites.
 	INC <ErrorCode
 
-	;;; Test 5 [Implied Dummy Reads]: Do the implied instructions have dummy reads? (They should). ;;;
+	;;; Test 5 through X [Implied Dummy Reads]: Do the implied instructions have dummy reads? (They should) ;;;
 	; This test extends to every error code after this.
 	
 	; What are we testing for here?
@@ -11978,365 +11879,26 @@ TEST_ImpliedDummyReadPreReqContinue:
 	; Let's set up the BRK routine.
 	LDA #$4C
 	STA $600
-	LDA #Low(TEST_ImpliedDummyRead_BRKed)
+	LDA #LOW(TEST_ImpliedDummyRead_BRKed)
 	STA $601
-	LDA #High(TEST_ImpliedDummyRead_BRKed)
+	LDA #HIGH(TEST_ImpliedDummyRead_BRKed)
 	STA $602
 		
 	LDX #0
-
-TEST_ImpliedDummyRead_Loop:	; This loop tests the opcodes that don't have bit 5 set. ($20)
+TEST_ImpliedDummyRead_Loop:
+	; loop
 	STX <Copy_X
-	LDA TEST_ImpliedDummyRead_OpsToTest_NoBit5, X
-	STA <$A5
-	LDA #$A5
-	STA <$A4
-	; Current objective: move the PC to $4011 with the data bus set to $48
-	; The plan: 
-	; JSR $4011, and then a DMC DMA occurs. (DMC DMA will have set the value $48 to the data bus.)
-	; It's the simplest thing that could possibly work.
-	; 
-	; Here's how it will play out.
-	; JSR $4011
-	; DMC DMA (data bus = $48)
-	; PHA (Data bus = $A4)
-	; LDY <$A4 (Address $A4 = $A5, so the data bus will now be $A5)
-	; LDA <$A5 (Data bus = the contents of address $A5. This is where we store the opcode we want to test)
-	; The opcode in question runs. Dummy reads $4015, clearing the frame counter interrupt flag.
-	; Fetch opcode from $4015
-	; BRK if PASS, RTI if FAIL. (This is why we had to PHA after the JSR)
-	LDA #0
-	STA <$60	; address $60 will be a 1 if we executed a BRK, and a 0 if we executed an RTI
-	JSR DMASyncWith48	; 50 cycles until DMA.
-	JSR Test_ImpliedDummyRead_WaitForFrameCounterFlag
-	JSR Clockslide_36	;19 cycles until DMA.
-	LDA #HIGH(TEST_ImpliedDummyRead_Post)
-	PHA
-	LDA #LOW(TEST_ImpliedDummyRead_Post)
-	PHA
-	TSX	; For the TXS test.
-	DEX	; Also DEX since we're gonna PHA before the TXS runs.
-	LDA #$A4 ; 3 cycles until DMA
-	JMP $400F; [Read opcode] [Read operand] [Read operand] 
-	; [DMC DMA, data bus = $48]
-	; PHA [data bus = A (A = $A4)] [also dummy read.]
-	; LDY <$A4 [Read opcode] [Read operand] [read address $A4, a value of $A5]
-	; LDA <$A5 [Read opcode] [Read operand] [Read address $A5, the opcode we want to test.]
-	; NOP [Read Opcode] [Dummy Read $4015 (This should clear the Frame Counter interrupt.)]
-	; [Read opcode from $4015. Hopefully, a BRK.]
-	;
-	; and hopefully the BRK takes you to TEST_ImpliedDummyRead_BRKed, which sets $60 and jumps to TEST_ImpliedDummyRead_Post.
-TEST_ImpliedDummyRead_Post:
-
-	LDA <$60
-	BEQ FAIL_ImpliedDummyRead2
-	INC <ErrorCode	
-
-	LDX <Copy_X
-	INX
-	CPX #11	; this loops tests 11 opcodes.
-	BNE TEST_ImpliedDummyRead_Loop
-	BEQ TEST_ImpliedDummyRead_Continue
-
-FAIL_ImpliedDummyRead2:
-	JMP FAIL_ImpliedDummyRead
-;;;;;;;;;;;;;;;;;
-TEST_ImpliedDummyRead_Continue:
-	
-	LDA #Low(TEST_ImpliedDummyRead_BRKed2)
-	STA $601
-	LDA #High(TEST_ImpliedDummyRead_BRKed2)
-	STA $602
-	
-	; now we test for the instructions that have bit 5 set.
-	; instead of BRK for pass, and RTI for fail, we're looking at JSR for pass, and RTS for fail!
-	
-	; Due to the upper 3 bits of a controller (or 5 bits on famicom) being open bus, (and $4015 doesn't update the data bus) the low byte operand of the JSR instruction could have anything in those bits.
-
-	LDA <$10
-	STA $710
-	LDA #$00	; We need a series of bytes to be BRKs
-	LDX #0
-
-TEST_ImpliedDummyRead_OverwriteRAM_loop:
-	STA <$00, X
-	INX
-	BNE TEST_ImpliedDummyRead_OverwriteRAM_loop
-	LDA $710
-	STA <$10
-	; I recognize this is more bytes than opcodes I'm testing, but better safe than sorry.
-	LDX #0
-
-TEST_ImpliedDummyRead_Loop2:	; This loop tests the opcodes that do have bit 5 set. ($20)
-	STX <Copy_X
-	LDA TEST_ImpliedDummyRead_Bit5OpsToTest, X
-	STA <$A5
-	; The test: verify the dummy read exists on implied-addressed instructions.
-	; Current objective: move the PC to $4012 with the data bus set to $A5
-	; The plan: 
-	; JSR $4012, and then a DMC DMA occurs. (The DMC DMA will set the value $A5 to the data bus.)
-	; It's the simplest thing that could possibly work!
-	; 
-	; Here's how it will play out.
-	; JSR $4012
-	; DMC DMA (data bus = $A5)
-	; LDA <$A5 (Data bus = the contents of address $A5. This is where we store the opcode we want to test)
-	; The opcode in question runs. Dummy reads $4015, clearing the frame counter interrupt flag. (Except bit 5 will be set this time)
-	; The test passes if the dummy read clears the frame counter interrupt flag.
-	; Fetch opcode from $4015 (remember, bit 5 is open bus)
-	; JSR $0021 if the test passes, RTS if the test fails.
-	JSR ReadController1; We need controller 1 to be fully clocked, and controller 2 unclocked.
-
-	LDA #0
-	STA <$60	; after the test runs, address $60 will be a 1 if we executed a JSR, and a 0 if we executed an RTS
-	JSR DMASyncWithA5	; 50 cycles until DMA.
-	JSR Test_ImpliedDummyRead_WaitForFrameCounterFlag ; wait for the APU frame counter IRQ flag to be set. 55 cycles until DMA.
-	JSR Clockslide_47; waste 47 cycles from clockslides. 8 cycles until DMA
-	LDA #$A5 ; 6 cycles until DMA
-	JSR $4012; [Read opcode] [Read operand] [Dummy Read] [Push PCH] [Push PCL] [Read operand] 
-	; [DMC DMA, data bus = $A5]
-	; LDA <$A5 [Read opcode] [Read operand] [read address $A5, Data bus = the opcode of the instruction we want to test.]
-	; NOP [Read Opcode] [Dummy Read $4015 (This should clear the Frame Counter interrupt.)]
-	; [Read opcode from $4015. Hopefully, a JSR.]
-	; And here's how the JSR instruction will work:
-	; [Read $4015: 20] [Read $4016: 21] [dummy read stack] [Push PCH: 40] [Push PHL: 16] [read $4017: 00]
-	; Keep in mind, the open bus value when reading controller 2 will be 16, which gets masked away, as only the upper 3 bits of controller 2 matter.
-	;	- Or if this is a top-loader console, bit 2 is also open bus, so the read from $4017 will return $04. Address $0421 is also $00.
-	;
-	; and hopefully the JSR takes you to $0021, a BRK to TEST_ImpliedDummyRead_BRKed2, which sets address $60 and jumps to TEST_ImpliedDummyRead_Post2.
-TEST_ImpliedDummyRead_Post2:
-	LDA <$60
-	BEQ FAIL_ImpliedDummyRead3 ; If address $0060 has the value $00, then the dummy read didn't poke the frame counter interrupt flag. Fail the test.
-	INC <ErrorCode	
-
-	LDX <Copy_X
-	INX
-	CPX #11	; this loop tests 11 opcodes.
-	BNE TEST_ImpliedDummyRead_Loop2
-	BEQ TEST_ImpliedDummyRead_Continue2
-FAIL_ImpliedDummyRead3:
-	JMP FAIL_ImpliedDummyRead
-TEST_ImpliedDummyRead_Continue2:
-
-	; Okay cool, that's 22 opcodes down.
-	; All that's left (ignoring the unofficial NOPs) is:
-	; BRK, PHP, PLP, PHA, PLA, RTI, And RTS.
-	; Due to how these instructions update the stack pointer, I didn't want to run these instructions in the previous loops.
-	; Oh- also branches, which don't update the stack, but *do* have dummy reads.
-
-	; Let's start with PHP
-	LDA #Low(TEST_ImpliedDummyRead_BRKed3)
-	STA $601
-	LDA #High(TEST_ImpliedDummyRead_BRKed3)
-	STA $602
-
-	LDA #08	; PHP
-	STA <$A5
-	LDA #$A5
-	STA <$A6
-
-	LDA #0
-	STA <$60	; address $60 will be a 1 if we executed a BRK, and a 0 if we executed an RTI
-	JSR DMASyncWith68	; 50 cycles until DMA.
-	JSR Test_ImpliedDummyRead_WaitForFrameCounterFlag
-	JSR Clockslide_40; 99 cycles from clockslides. 19 cycles until DMA
-	LDA #HIGH(TEST_ImpliedDummyRead_PostPHP) ; 17 cycles until DMA
-	PHA		 ; 15 cycles until DMA
-	LDX #$A5
-	LDA #$A6 ; 6 cycles until DMA
-	PHA
-	; Despite PHA's opcode not having bit 5 set, writing A5 will set that bit.
-	JMP $400F; [Read opcode] [Read operand] [Dummy Read] [Push PCH] [Push PCL] [Read operand] 
-	; [DMC DMA, data bus = $68]
-	; PLA [Pull off A6] [also dummy read.] (4 cycles)
-	; LDX <$A6 [Read opcode] [Read operand] [read address $A6, Data bus = $A5.] (3)
-	; LDA <$A5 [Read opcode] [Read operand] [read address $A5, Data bus = the opcode of the instruction we want to test.] (3)
-	; PHP [Read Opcode] [Dummy Read $4015 (This should clear the Frame Counter interrupt.)] [Push Processor ($3C) to stack]
-	; [Read opcode from $4015. Hopefully, a JSR.]
-	;
-	; and hopefully the BRK takes you to TEST_ImpliedDummyRead_BRKed3, which sets $60 and jumps to TEST_ImpliedDummyRead_PostPHP.
-	.org $D53D	; PHP should push $3C to the stack, so the RTS instruction would return here:
-TEST_ImpliedDummyRead_PostPHP:
-	LDA <$60
-	BEQ FAIL_ImpliedDummyRead4
-	INC <ErrorCode	
-	; Okay cool, that's 22 opcodes down now.
-	; Let's test PHA now.
-
-	LDA #Low(TEST_ImpliedDummyRead_BRKed4)
-	STA $601
-	LDA #High(TEST_ImpliedDummyRead_BRKed4)
-	STA $602
-
-	LDA #$48	; PHA
-	STA <$A5
-	LDA #$A5
-	STA <$A6
-
-	LDA #0
-	STA <$60	; address $60 will be a 1 if we executed a BRK, and a 0 if we executed an RTI
-	JSR DMASyncWith68	; 50 cycles until DMA.
-	JSR Test_ImpliedDummyRead_WaitForFrameCounterFlag
-	JSR Clockslide_35; 99 cycles from clockslides. 19 cycles until DMA
-	LDA #HIGH(TEST_ImpliedDummyRead_PostPHA) ; 17 cycles until DMA
-	PHA		 ; 15 cycles until DMA
-	LDA #LOW(TEST_ImpliedDummyRead_PostPHA)
-	PHA
-	LDX #$A5
-	LDA #$A6 ; 6 cycles until DMA
-	PHA
-	; Despite PHA's opcode not having bit 5 set, writing A5 will set that bit.
-	JMP $400F; [Read opcode] [Read operand] [Dummy Read] [Push PCH] [Push PCL] [Read operand] 
-	; [DMC DMA, data bus = $48]
-	; PLA [Pull off A6] [also dummy read.] (4 cycles)
-	; LDX <$A6 [Read opcode] [Read operand] [read address $A6, Data bus = $A5.] (3)
-	; LDA <$A5 [Read opcode] [Read operand] [read address $A5, Data bus = the opcode of the instruction we want to test.] (3)
-	; PHA [Read Opcode] [Dummy Read $4015 (This should clear the Frame Counter interrupt.)] [Push A ($48) to stack]
-	; [Read opcode from $4015. Hopefully, a BRK.]
-	;
-	; and hopefully the BRK takes you to TEST_ImpliedDummyRead_BRKed3, which sets $60 and jumps to TEST_ImpliedDummyRead_PostPHA.
-TEST_ImpliedDummyRead_PostPHA:
-
-	LDA <$60
-	BEQ FAIL_ImpliedDummyRead4
-	INC <ErrorCode	
-	BNE TEST_ImpliedDummyRead_Continue3
-FAIL_ImpliedDummyRead4:
-	JMP FAIL_ImpliedDummyRead
-TEST_ImpliedDummyRead_Continue3:
-	
-	; Okay cool, that's 24 opcodes down now.
-	; I still want to test:
-	; BRK, PLP, PLA, RTI, RTS, and branches.
-	;
-	; Let's take care of PLP and PHP next.
-	LDA #$4C
-	STA $600
-	LDA #Low(TEST_ImpliedDummyRead_BRKed5)
-	STA $601
-	LDA #High(TEST_ImpliedDummyRead_BRKed5)
-	STA $602
-	LDX #0
-
-TEST_ImpliedDummyRead_Loop5:	; This loop tests PLP and PLA
-	STX <Copy_X
-	LDA TEST_ImpliedDummyRead_PullOpsToTest, X
-	STA <$A5
-
-	LDA #0
-	STA <$60	; address $60 will be a 1 if we executed a BRK, and a 0 if we executed an RTI
-	JSR DMASyncWith48	; 50 cycles until DMA.
-	JSR Test_ImpliedDummyRead_WaitForFrameCounterFlag
-	JSR Clockslide_39; 99 cycles from clockslides. 19 cycles until DMA
-	LDA #HIGH(TEST_ImpliedDummyRead_Post5) ; 17 cycles until DMA
-	PHA		 ; 15 cycles until DMA
-	LDA #LOW(TEST_ImpliedDummyRead_Post5)-1 ; 11 cycles until DMA
-	PHA		 ; 12 cycles until DMA
-	LDA <$A5 ; 6 cycles until DMA
-	JMP $4013; [Read opcode] [Read operand] [Dummy Read] [Push PCH] [Push PCL] [Read operand] 
-	; [DMC DMA, data bus = $48]
-	; PHA [data bus = A (A = the opcode we want to test)] [also dummy read.]
-	; PLA [Read Opcode] [Dummy Read $4015 (This should clear the Frame Counter interrupt.)] [Dummy Read from stack (no way to test for this)] [Pull A from stack]
-	; [Read opcode from $4015. Hopefully, a BRK.]
-	;
-	; and hopefully the BRK takes you to TEST_ImpliedDummyRead_BRKed5, which sets $60 and jumps to TEST_ImpliedDummyRead_Post5.
-TEST_ImpliedDummyRead_Post5:
-	LDA <$60
-	BEQ FAIL_ImpliedDummyRead5
-	INC <ErrorCode	
-
-	LDX <Copy_X
-	INX
-	CPX #2	; this loops tests 2 opcodes. (PLP and PLA)
-	BNE TEST_ImpliedDummyRead_Loop5
-
-	; Alright! That's 26 opcodes tested now.
-	; I still want to test:
-	; BRK, RTI, RTS, and branches.
-
-	; BRK, RTI, and RTS sound pretty easy. I don't even need to worry about the even/odd cycle thing. I just run the dummy read, then after jumping to a stable point, read $4015 for the interrupt flag.
-
-	LDA #$4C
-	STA $600
-	LDA #Low(TEST_ImpliedDummyRead_BRKed6)
-	STA $601
-	LDA #High(TEST_ImpliedDummyRead_BRKed6)
-	STA $602
-	LDX #0
-
-TEST_ImpliedDummyRead_Loop6:	; This loop tests BRK and RTI
-	STX <Copy_X
-	LDA TEST_ImpliedDummyRead_IntOpsToTest, X
-	STA <$A5
-	LDA #$A5
-	STA <$A6
-
-	LDA #0
-	STA <$60	; address $60 will be a 1 if we executed a BRK, and a 0 if we executed an RTI
-	JSR DMASyncWith48	; 50 cycles until DMA.
-	JSR Test_ImpliedDummyRead_WaitForFrameCounterFlag
-	JSR Clockslide_39; 99 cycles from clockslides. 19 cycles until DMA
-	LDA #HIGH(TEST_ImpliedDummyRead_Post6) ; 17 cycles until DMA
-	PHA		 ; 15 cycles until DMA
-	LDA #LOW(TEST_ImpliedDummyRead_Post6) ; 11 cycles until DMA
-	PHA		 ; 12 cycles until DMA
-	LDA <$A5 ; 6 cycles until DMA
-	; This one doesn't need to worry about get/put cycle polarity, since we're not double-reading $4015. We dummy read it, and the PC is moved *far away*.
-	JMP $4013; [Read opcode] [Read operand] [Dummy Read] [Push PCH] [Push PCL] [Read operand] 
-	; [DMC DMA, data bus = $48]
-	; PHA [data bus = A (A = the opcode we want to test)] [also dummy read.]
-	; BRK [Read Opcode] [Dummy Read $4015 (This should clear the Frame Counter interrupt.)] [The rest of BRK/RTI...]
-	; We don't read $4015 for the operand this time, so we're just going to LDA $4015 after returning to stable code to verify the dummy read happened.
-	;
-	; and hopefully the BRK takes you to TEST_ImpliedDummyRead_BRKed6, which sets $60 and jumps to TEST_ImpliedDummyRead_Post6.
-TEST_ImpliedDummyRead_Post6:
-	; Fun fact, the RTI instruction will immediately lead into an IRQ, so the "BRK routine" does some checks for that.
+	LDA TEST_ImpliedDummyRead_OpsToTest, X
 	SEI
-	LDA $4015
-	AND #$40
-	BNE FAIL_ImpliedDummyRead5
-	INC <ErrorCode	
-
+	JSR TEST_ImpliedDummyRead_Check	; This is where the test occurs, using the current value of the A register as the opcode to check the behavior of.
+	BEQ FAIL_ImpliedDummyRead2
+	INC <ErrorCode
 	LDX <Copy_X
 	INX
-	CPX #2	; this loops tests 2 opcodes. (BRK and RTI)
-	BNE TEST_ImpliedDummyRead_Loop6
-	BEQ TEST_ImpliedDummyRead_Continue4
+	CPX #29	; this loops tests 29 opcodes.
+	BNE TEST_ImpliedDummyRead_Loop
 
-FAIL_ImpliedDummyRead5:
-	JMP FAIL_ImpliedDummyRead
-TEST_ImpliedDummyRead_Continue4:
-
-	; Great! That's 28 opcodes tested now.
-	; I still want to test:
-	; RTS and branches.
-	
-
-	LDA #$60
-	STA <$A5
-	JSR DMASyncWith68	; 50 cycles until DMA.
-	JSR Test_ImpliedDummyRead_WaitForFrameCounterFlag
-	JSR Clockslide_36; 99 cycles from clockslides. 19 cycles until DMA
-	LDA #HIGH(TEST_ImpliedDummyRead_PostJSR) ; 17 cycles until DMA
-	PHA		 ; 15 cycles until DMA
-	LDA #LOW(TEST_ImpliedDummyRead_PostJSR)-1 ; 11 cycles until DMA
-	PHA		 ; 12 cycles until DMA
-	LDA <$A5 ; 6 cycles until DMA
-	PHA
-	; This one doesn't need to worry about get/put cycle polarity, since we're not double-reading $4015. We dummy read it, and the PC is moved *far away*.
-	JMP $4013; [Read opcode] [Read operand] [Read operand] 
-	; [DMC DMA, data bus = $68]
-	; PHA [data bus = A (A = the opcode we want to test)] [also dummy read.]
-	; RTS [Read Opcode] [Dummy Read $4015 (This should clear the Frame Counter interrupt.)] [The rest of RTS...]
-	; We don't read $4015 for the operand this time, so we're just going to LDA $4015 after returning to stable code to verify the dummy read happened.
-	;
-	; and hopefully the JSR just takes you here.
-
-TEST_ImpliedDummyRead_PostJSR:
-	LDA $4015
-	AND #$40
-	BNE FAIL_ImpliedDummyRead5
-	INC <ErrorCode	
+	;;; Test Y [Implied Dummy Reads]: Does cycle 6 of an RTS instruction perform a dummy read? (it should) ;;;
 
 	JSR DisableRendering
 
@@ -12372,16 +11934,16 @@ TEST_ImpliedDummyRead_PostRTS:
 	; now we need to read from $2007 to see if the dummy read updated 'v'
 	LDA $2007
 	CMP #1
-	BNE FAIL_ImpliedDummyRead5	
-
-	; 29 opcodes tested now. (and RTS checked twice!)
-	; I'll check for branch dummy reads in another test, since it uses a significantly different method, and doesn't need so many pre-requisites.
-	
-	;; END OF TEST ;;
+	BNE FAIL_ImpliedDummyRead2	
+		
 	JSR TEST_ImpliedDummyRead_RestoreRAM
+	
 	LDA #1
 	RTS
 ;;;;;;;
+
+FAIL_ImpliedDummyRead2:
+	JMP FAIL_ImpliedDummyRead
 	
 TEST_ImpliedDummyRead_RestoreRAM:
 	SEI
@@ -12399,17 +11961,11 @@ TEST_IDR_RestoreRAM_loop:
 	RTS
 ;;;;;;;
 	
-TEST_ImpliedDummyRead_OpsToTest_NoBit5:
-	; BRK does a dummy read. (test separately)
-	; PHP does a dummy read. (test separately)
+TEST_ImpliedDummyRead_OpsToTest:
 	ASL A
-	; Branches do a dummy read. (test separately)
 	CLC
-	; RTI does a dummy read. (test separately)
-	; PHA does a dummy read. (test separately)
 	LSR A
 	CLI	; make sure no interrupts will happen, ha!
-	; PLA does a dummy read. (test separately)
 	DEY
 	TXA
 	TYA
@@ -12417,13 +11973,8 @@ TEST_ImpliedDummyRead_OpsToTest_NoBit5:
 	INY
 	DEX
 	CLD
-;;;;;;;
-TEST_ImpliedDummyRead_Bit5OpsToTest:
-	; JSR does a dummy read. (test separately)
-	; PLP does a dummy read. (test separately)
 	ROL A
 	SEC
-	; RTS does a dummy read. (test separately)
 	ROR A
 	SEI
 	TAY
@@ -12432,15 +11983,14 @@ TEST_ImpliedDummyRead_Bit5OpsToTest:
 	TSX
 	INX
 	SED
-	NOP
-;;;;;;;
-TEST_ImpliedDummyRead_PullOpsToTest:
+	NOP	
 	PLP
 	PLA
-;;;;;;;
-TEST_ImpliedDummyRead_IntOpsToTest:
+	PHP
+	PHA	
 	BRK
 	RTI
+	RTS
 ;;;;;;;
 	
 TEST_AddrMode_AbsIndex:
@@ -13873,6 +13423,431 @@ TEST_SHS_Behavior3_Skip:
 	LDA #13	; Pass "code 2"
 	RTS
 ;;;;;;;
+
+FAIL_ALERead:
+	JSR WaitForVBlank
+	JSR SetUpDefaultPalette
+	JMP TEST_Fail
+
+TEST_ALERead:
+	;;; Test 1 [ALE + Read]: Verify sprite zero hits before running the actual test. ;;;
+	
+	JSR VerifySpriteZeroHits ; Use this subroutine to verify if sprite zero hits are working.
+	BEQ FAIL_ALERead           ; And if they aren't, fail the test.
+	INC <ErrorCode
+	
+	;;; Test 2 [ALE + Read]: Can a well-timed LDA $2007 corrupt a background's low-bit plane fetch? ;;;
+	; The answer is yes!
+	
+	; Just a heads up, if you haven't passed the $2007 Stress Test, you probably won't pass this one.
+	; Anyway, speaking of the $2007 Stress Test, I believe I said something about "Unstable Read Cadence" fetches.
+	; I am specifically making a "stable" read cadence fetch here for the test, but keep in mind that not every situation would be stable.
+	; In any case, here's what's going on.
+	
+	; This behavior was originally noticed in a rom called "boing2k7.nes" by Damian Yerrick.
+	; https://forums.nesdev.org/viewtopic.php?p=62806#p62806
+	; The only reason I'm running my version of the test so far to the right of the screen is because I'm attempting to recreate the conditions of that ROM.
+	; In theory, if you pass this test, you should see the same effect in that ROM.
+	
+	; We start running `LDA $2007` on dot 214 of a scanline.
+	; After the $2007 state machine runs, we will encounter an amusing edge case on dot 229.
+	; Let's see what happens leading up to it:
+	; On dot 227, ALE is set from both $2007 and the background read cadence.
+	; - The background read cadence appears to take priority, so the address bus and octal latch are prepared with those values:
+	; - The Pattern-Address-Register (PAR) determines we're going to read from $2FC7 for the attribute table read next cycle.
+	; - So the Address bus is now $2FC7, and the octal latch is now $C7.
+
+	; On dot 228, the background cadence reads from address $2FC7.
+	; - This reads a value of $FF from the attribute table.
+	; - Since the address bus and the data bus share 8 pins, all 14 of these pins would read $2FFF. This will be relevant next cycle.
+	
+	; On dot 229, both ALE and Read are set.
+	; - Both ALE and Read are set, so the Octal Latch is put in a feedback loop.
+	;   - The address bus is currently $2FFF, and ALE is set. So $FF goes into the octal latch. (It was already $FF)
+	;   - But since we are also reading, we read from $2FFF, and get the value $FF, which goes on the data bus.
+	;   - Since ALE is set, this vale ($FF) would then go back into the octal latch.
+	;   - Which would then mean that we are reading from $2FFF... and so on.
+	;   - I have strategically set this test up such that this unstable feedback loop is actually stable!
+	;   - It has the value of $FF in the octal latch, and it reads $FF! Nothing to worry about.
+	;   - But you can imagine how this feedback loop can be unstable if the values weren't both $FF.
+	; - The Pattern-Address-Register (PAR) determines we're reading from address $0F03. (Row 3 of CHR $F0)
+	; - So now the address bus is $0F03.
+	; - Notably, the octal latch is still $FF. To be honest, I'm not sure why it wasn't updated to $03, but that's how it appears to work out when both ALE and Read are set.
+	; - But wait! We need to update the read buffer, since we just read from $2007 and the Read line is set!
+	; - The Octal Latch is $FF, so we read from address $0FFF. The PPU Address bus is now $0FFF, which will affect the read on the following ppu cycle.
+	
+	; On dot 230:
+	; - The PAR address might be $0F03, but the octal latch is still $FF, so the read is actually from address $0FFF.
+	; - So the low bit plane will be prepared with the value read from $0FFF ($FF).
+	
+	; And just like that, the shift register is set to %0000000011111111 despite the nametable being entirely translucent pixels.
+	; Dots 241 through 248 will be drawn as a Palette 3, color 1.
+	; And a sprite zero hit can detect this!
+
+	JSR DisableRendering       ; Overwrite the background. This requires disabling rendering.
+	JSR ClearNametable2_WithF0 ; CHR $F0 is another transparent tile, but I specifically wanted to grab from the $fx row of CHR data.
+	JSR WriteToPPUADDRWithByte ; Update palette 3 so the artifact is visible.
+	.byte $3F, $0D             ; Color 1 of palette 3
+	.byte $21, $FF             ; Bright blue. (and terminator byte)
+	JSR ResetScroll_2C00       ; Reset scroll to nametable 2.
+	JSR SetUpSpriteZero        ; Set up sprite zero hit to collide with the artifact.
+	.byte $02, $C0, $00, $F4   ; Scanline 3, X=$F4, CHR $C0 is a single pixel in this character's upper left corner.
+	JSR Sync_ToLine0Dot1       ; Sync to dot 1 of scanline 0.
+	
+	JSR ClockslideFromWord
+	.word 412
+	
+	LDA $2007             ; Read from $2007 to corrupt the background read cadence.
+	NOP                   ; Wait a bit...
+	NOP                   ; And a little bit more...
+	LDA $2002             ; Read from $2002 to check if a sprite zero hit occurred.
+	AND #$40              ; Mask away just the Sprite Zero Hit bit.
+	BNE TEST_ALERead_Pass ; And if we detected it, pass the test. woo!
+	
+	; If we didn't, there's still a chance the test would pass, since there's a single alignment in which the timing is slightly different.
+	; And now to check for alignment 3.
+	INC $200 ; Move sprite zero down one scanline.
+
+	JSR Sync_ToLine0Dot1     ; Sync to dot 1 of scanline 0.
+	
+	JSR ClockslideFromWord
+	.word 526
+	
+	LDA $2007        ; Read from $2007 to corrupt the background read cadence.
+	NOP              ; Wait a bit...
+	NOP              ; And a little bit more...
+	LDA $2002        ; Read from $2002 to check if a sprite zero hit occurred.
+	AND #$40         ; Mask away just the Sprite Zero Hit bit.
+	BEQ FAIL_ALERead ; If the hit did not occur, then fail the test.
+	
+TEST_ALERead_Pass:
+	; You did it!
+	
+	;; END OF TEST ;;	
+	
+	JSR DisableRendering
+	JSR WaitForVBlank
+	JSR SetUpDefaultPalette
+
+	LDA #1
+	RTS
+;;;;;;;
+
+FAIL_HybridAddresses:
+	JMP TEST_Fail
+
+TEST_HybridAddresses:
+
+	;;; Test 1 [Hybrid Addresses]: Verify sprite zero hits before running the actual test. ;;;
+
+	JSR VerifySpriteZeroHits ; Use this subroutine to verify if sprite zero hits are working.
+	BEQ FAIL_HybridAddresses; And if they aren't, fail the test.
+	INC <ErrorCode
+
+	;;; Test 2 [Hybrid Addresses]: Can a well-timed STA $2006 corrupt a nametable fetch? ;;;
+	; The answer shouldn't surprise you at this point, because it is yes.
+	
+	; If you have made it passed the ALE + Read test, then I assume you have implemented proper 2-cycle-long-reads with the PPU.
+	; To make a long story short, if the write to $2006 goes through at the right time, the high byte will be determined by new value of the v register,
+	; and the low byte will be determined by the octal latch set on the previous cycle.
+	
+	JSR WriteToPPUADDRWithByte    ; 
+	.byte $2F, $19                ; Address $2F19
+	.byte $CA, $FF                ; CHR $CA, (a single pixel on row 2) followed by the terminator byte.
+	
+	JSR ResetScroll_2C00
+	
+	JSR SetUpSpriteZero      ; A single pixel, (scanline 4, dot 200)
+	.byte $03, $C0, $00, $C8 ;
+	
+	JSR Sync_ToLine0Dot1     ; Sync to dot 1 of scanline 0.
+	JSR ClockslideFromWord   ; stall 504 CPU cycles.
+	.word 504 
+	LDA #$2F
+	STA $2006
+	LDA #0
+	STA $2006
+	
+	; Okay, what happens here?
+	; In this case, the moment the write to $2006 updates the v register, the PPU Address bus was $2C19
+	; This was on the second cycle of an 8-cycle read of the background, so under normal conditions, we would read from address $2C19.
+	; Keep in mind, that the address bus is updated *every ppu cycle*. The upper 6 bits are updated as well before the read occurs.
+	; Since the upper 6 bits for the nametable fetch are based on the v register, updating v will change the upper 6 bits. 
+	; In this case, the high byte is using the new value of v (which is $2F), but the low byte is using the octal latch. (which is $19)
+	; Since the values written to v would result in address $2F00, and the octal latch is $19, the "hybrid address" is $2F19, and that's where we read from for this nametable fetch.
+	; And of course, that leads to a sprite zero hit.
+
+	JSR WaitForVBLSpriteZeroHit   ; Wait for vblank and load A with $2002.6
+	BNE TEST_HybridAddresses_Pass ; Pass the test if the sprite zero hit occurred. Otherwise, check for alignment 2's timing.
+	
+	; If the console is in alignment 2, then I need to run the test one scanline later.
+	; This is the exact same test, but on scanline 5 instead.
+	
+	INC $200 ; Move sprite zero down one scanline.
+	
+	JSR Sync_ToLine0Dot1     ; Sync to dot 1 of scanline 0.
+	JSR ClockslideFromWord   ; stall 504 CPU cycles.
+	.word 618 
+	LDA #$2F
+	STA $2006
+	LDA #0
+	STA $2006
+
+	JSR WaitForVBLSpriteZeroHit   ; Wait for vblank and load A with $2002.6
+	BEQ FAIL_HybridAddresses ; Pass the test if the sprite zero hit occurred.
+
+TEST_HybridAddresses_Pass
+
+	;; END OF TEST ;;	
+
+	LDA #1
+	RTS
+;;;;;;;
+
+
+FrozenOAM2Inc_OAM:
+	.byte $C1, $24, $00; $FF
+	; becomes $C1, $C1, $C1, $C1
+	
+FrozenOAM2Inc_OAM2:
+	.byte $C2, $24, $00; $FF
+	; becomes $C2, $C2, $C2, $C2
+
+TEST_FrozenOAM2Inc:
+
+	;;; Test 1 [Frozen OAM2 Increment]: Verify sprite zero hits before running the actual test. ;;;
+
+	JSR VerifySpriteZeroHits ; Use this subroutine to verify if sprite zero hits are working.
+	BEQ FAIL_FrozenOAM2Inc; And if they aren't, fail the test.
+	INC <ErrorCode
+
+	;;; Test 2 [Frozen OAM2 Increment Flag]: Does the "OAM2 Overflowed" flag prevent the OAM2 Address from incrementing during Sprite Fetch?. ;;;
+	; When OAM2 is full, the PPU prevents further increments of the OAM2 Address, so the OAM2 Address is frozen at index 0.
+	; This flag that prevents the OAM2 Address from incrementing (The "OAM2 Overflowed" flag) is cleared if rendering is enabled during dots 63, 255, and 339.
+	; So if OAM2 is full and rendering is disabled, then re-enabled on (or after) dot 256, the sprite fetch stage will continuously read from index 0 of OAM2 for every object.
+
+	; In this example, OAM2 will be:
+	; C1 24 00 FF C0 C0 C0 C0 C0 C0 C0 C0 C0 C0 C0 C0 C0 C0 C0 C0 C0 C0 C0 C0 C0 C0 C0 C0 C0 C0 C0 C0
+	; But due to the "OAM2 Overflowed" flag, the data will be processed as if it was:
+	; C1 C1 C1 C1 C1 C1 C1 C1 C1 C1 C1 C1 C1 C1 C1 C1 C1 C1 C1 C1 C1 C1 C1 C1 C1 C1 C1 C1 C1 C1 C1 C1
+	
+	; Set up primary OAM:
+	LDX #0
+TEST_FrozenOAM2Inc_OAMLoop:
+	LDA FrozenOAM2Inc_OAM, X
+	STA $200, X
+	INX
+	CPX #$03
+	BNE TEST_FrozenOAM2Inc_OAMLoop
+	LDA #$FF
+TEST_FrozenOAM2Inc_OAMLoop2:
+	STA $200, X
+	INX
+	CPX #$E4
+	BNE TEST_FrozenOAM2Inc_OAMLoop2
+	LDA #$BF
+TEST_FrozenOAM2Inc_OAMLoop3:
+	STA $200, X
+	INX
+	BNE TEST_FrozenOAM2Inc_OAMLoop3	
+	; Set up the nametable for the sprite zero hit:
+	
+	JSR DisableRendering
+	JSR ClearNametable2_With24
+	JSR SetPPUADDRFromWord
+	.byte $2F, $18
+	LDA #$CB
+	STA $2007
+	JSR ResetScroll_2C00
+
+	; Sync to a specific dot
+	JSR Sync_ToLine0Dot1 ; This also performs the OAM DMA with page 2.
+	; Wait for Scanline $C2, where we evaluate OAM, and disable rendering after OAM1 is completely evaluated.
+	JSR ClockslideFromWord
+	.word 22126
+	LDA #0
+	STA $2001 ; Disable rendering on dot 242 of scanline 194.
+	; NOTE: This avoids OAM corruption since the OAM Address was 0.
+	JSR Clockslide_200
+	JSR Clockslide_26
+	LDA #$1E
+	STA $2001	
+	; NOTE: Rendering is enabled on dot 256, but the PPU's vertical scroll is NOT incremented.
+	; And just like that, the "Freeze OAM2 Increment Flag" is still raised, so only OAM2[0] is read for the entirety of sprite fetch.
+	
+	JSR Clockslide_100
+	LDA $2002
+	AND #$40
+	BEQ FAIL_FrozenOAM2Inc
+	
+	INC <ErrorCode
+	BNE TEST_FrozenOAM2Inc_Cont
+	
+FAIL_FrozenOAM2Inc:
+	JMP TEST_Fail
+	
+TEST_FrozenOAM2Inc_Cont:
+	;;; Test 3 [Frozen OAM2 Increment Flag]: The Freeze OAM2 Increment Flag is raised any time the OAM2 address overflows. ;;;
+	; We're going to test this by making the OAM2 address overflow during sprite fetch, (which happens every scanline under normal execution on dot 321) and then disable rendering until next sprite fetch.
+	; The result is OAM2 reading the value $C2 for every step of Sprite Fetch.
+	JSR ClearPage2
+	LDX #0
+TEST_FrozenOAM2Inc2_Loop:
+	LDA FrozenOAM2Inc_OAM2, X
+	STA $200, X
+	INX
+	CPX #$03
+	BNE TEST_FrozenOAM2Inc2_Loop
+	
+	JSR WaitForVBlank ; avoid palette corruption.
+	JSR DisableRendering
+	JSR ClearNametable2_With24
+	JSR SetPPUADDRFromWord
+	.byte $2F, $18
+	LDA #$CC
+	STA $2007
+	JSR ResetScroll_2C00
+	
+	; Sync to a specific dot
+	JSR Sync_ToLine0Dot1 ; This also performs the OAM DMA with page 2.
+	; Wait for Scanline $C2, where we evaluate OAM, and disable rendering after OAM1 is completely evaluated.
+	JSR ClockslideFromWord
+	.word 22381
+	
+	LDA #0
+	STA $2001 ; Disable rendering on dot 325 of scanline 196
+	
+	JSR ClockslideFromWord
+	.word 312
+	
+	LDA #$1E
+	STA $2001 ; Enable rendering on dot 256 scanline 199
+	
+	JSR Clockslide_100
+	LDA $2002
+	AND #$40
+	BEQ FAIL_FrozenOAM2Inc2
+	INC <ErrorCode
+
+	;;; Test 4 [Frozen OAM2 Increment Flag]: This one is pretty much just a false-positive prevention. ;;;
+	; Just making sure you aren't freezing the OAM2 Increment at a time where you shouldn't be.
+
+	JSR Sync_ToLine0Dot1 ; This also performs the OAM DMA with page 2.
+	JSR ClockslideFromWord
+	.word 22386
+	
+	LDA #0
+	STA $2001 ; Disable rendering on dot 340 of scanline 196. (OAM2 address will still be reset to $00, also clearing the OAM2 Overflow flag)
+	
+	JSR ClockslideFromWord
+	.word 307
+	
+	LDA #$1E
+	STA $2001 ; Enable rendering on dot 256 scanline 199
+	; The OAM2 Overflowed flag is NOT set, so this test does NOT trigger a sprite zero hit.
+	
+	JSR Clockslide_100
+	LDA $2002
+	AND #$40
+	BNE FAIL_FrozenOAM2Inc2
+
+	;; END OF TEST ;;	
+
+	LDA #1
+	RTS
+;;;;;;;
+	
+FAIL_FrozenOAM2Inc2:
+	JMP TEST_Fail
+	
+MisalignedOAM2_OAM:
+	.byte $00, $01, $02, $03
+	.byte $01, $21, $22, $23
+	.byte $02, $41, $42, $43
+	.byte $03, $61, $62, $63
+	.byte $04, $81, $82, $83
+	.byte $05, $A1, $A2, $A3
+	.byte $06, $C1, $C2, $C3
+	.byte $07, $E1, $E2, $E3
+	
+MisalignedOAM2RevE:
+	JMP Stress2004_RevE
+	
+FAIL_MisalignedOAM2Addr:
+	JMP TEST_Fail
+	
+TEST_MisalignedOAM2Addr:
+	;;; Test 1 [Misaligned OAM2 Address]: Verify sprite zero hits before running the actual test. ;;;
+	JSR VerifySpriteZeroHits ; Use this subroutine to verify if sprite zero hits are working.
+	BEQ FAIL_MisalignedOAM2Addr; And if they aren't, fail the test.
+	INC <ErrorCode
+	
+	;;; Test 2 [Misaligned OAM2 Address]: Verify OAMDATA is readable ;;;
+
+	JSR OAMDATA_Check
+	BEQ MisalignedOAM2RevE
+	INC <ErrorCode
+
+	;;; Test 3 [Misaligned OAM2 Address]: Reading from $2004 during dots 321 through 340 (under normal behavior) will read from index 0 of OAM2 ;;;
+
+	JSR ClearPage2 ; Overwrite page 2 with all FFs
+	LDA #$5A       ; Write $5A to the final Y position in primary OAM.
+	STA $2FC
+
+	JSR Sync_ToLine0Dot1
+	JSR Clockslide_100
+	NOP
+	NOP
+	LDA $2004 ; Read on dot 324. (The opcode is read on dot 313)
+	
+	CMP #$5A ; Check if it was index 0 of OAM2.
+	BNE FAIL_MisalignedOAM2Addr
+	INC <ErrorCode
+
+	;;; Test 4 [Misaligned OAM2 Address]: Verify accurate OAM2Address behavior ;;;
+	; Ideally I would test this by triggering a sprite zero hit, formed by enabling rendering on dot 256 or 257, with the OAM2 Address non-zero at the time...
+	; But alas, that has clock alignment specific instability.
+	; So instead, I'll fill OAM2, disable rendering between dots 320 and 340, re-enable rendering during the following sprite fetch, and then read from $2004 between dots 320 and 340.
+	; Typically, that range reads from index 0 of OAM2, but since we misaligned the OAM2 Address, this time it will not.
+	
+	; OAM2 should be [00, 01, 02, 03, 01, 21, 22, 23, 02, 41, 42, 43, 03, 61, 62, 63, 04, 81, 82, 83, 05, A1, A2, A3, 06, C1, C2, C3, 07, E1, E2, E3]
+	; We disable rendering on dot 268, when the OAM2 Address was $07. (pointing to the value of $23)
+	; Then we enable rendering on dot 286, where the OAM2 address is still $07.
+	; By the time we finish sprite fetch, due to the 18 missing dots, the OAM2 Address has only incremented to $18, where we can ten read the value of $06 from $2004.
+	
+	; NOTE: There are certainly ways you can be emulating the OAM2 Address incorrectly, yet still pass this test.
+	; As mentioned above, the ideal method for testing this (with a sprite zero hit) is unstable on certain cpu/ppu clock alignments.
+	; Hence the significantly more lenient test I present below.
+	; Since I'm unable to create a more strict version of this test, it is up to you to recognize if your emulator is actually implementing this correctly.
+	
+	
+	LDX #$1F
+TEST_MisalignedOAM2_Loop:
+	LDA MisalignedOAM2_OAM, X
+	STA $200, X
+	DEX
+	BPL TEST_MisalignedOAM2_Loop
+
+	JSR Sync_ToLine0Dot1
+	
+	JSR ClockslideFromWord
+	.word 877
+	
+	LDA #0
+	LDX #$1E
+	STA $2001 ; disable on dot 268
+	NOP
+	STX $2001 ; enable on dot 286
+	JSR Clockslide_12
+	LDA $2004
+
+	CMP #$06
+	STA <$50
+	BNE FAIL_MisalignedOAM2Addr
+
+	LDA #1
+	RTS
+;;;;;;;	
 	
 	
 	.bank 3
@@ -14110,6 +14085,20 @@ FAIL_OAM_Corruption_RevE:
 FAIL_OAM_Corruption:
 	JMP TEST_Fail
 
+OAMDATA_Check:
+	LDA #$5A
+	STA $2004 ; OAMADDR will be zero.
+	TXA
+	LDX #1
+	STA $2002
+	STA $2002, X ; safely write to $2003 without the risk of OAM corruption... a bit ironic considering the test we're running.
+	LDA #$A5
+	STA $2002
+	LDA $2004
+	CMP #$A5
+	RTS
+;;;;;;;
+
 TEST_OAM_Corruption:
 	; Brief synopsis:
 	; If rendering is disabled during a visible scanline, OAM is going to be corrupted on the next visible pixel.
@@ -14195,16 +14184,7 @@ TEST_OAM_Corruption:
 	CMP #1
 	BNE FAIL_OAM_Corruption
 	; also you can read from OAM. that's important.
-	LDA #$5A
-	STA $2004 ; OAMADDR will be zero.
-	TXA
-	LDX #1
-	STA $2002
-	STA $2002, X ; safely write to $2003 without the risk of OAM corruption... a bit ironic considering the test we're running.
-	LDA #$A5
-	STA $2002
-	LDA $2004
-	CMP #$A5
+	JSR OAMDATA_Check
 	BEQ FAIL_OAM_Corruption_RevE ; Revision E detected.
 	CMP #$5A
 	BNE FAIL_OAM_Corruption	
@@ -15892,19 +15872,17 @@ TEST_InternalDataBus:
 	NOP
 	NOP
 	LDA $4015 ; [Opcode] [Operand] [Operand] {DMC DMA} [Read from $4015]
-	AND #$20  ;                              This DMC DMA does not update the external data bus. Only the internal one.
+	AND #$20  ;                              This DMC DMA does not update the internal data bus. Only the external one. Hence the read from $4015 not reflecting the DMA's read in bit 5.
 	BNE FAIL_InternalDataBus
 	
 	INC <ErrorCode
 	
 	;;; Test 3 [Internal Data Bus]: Verify that the Internal Data Bus can not change the External Data Bus. ;;;
 	
-	JSR TEST_InternalDataBus_Sync ; Sync the DMC DMA to be between the operands and the read from memory, using index $15 of the sample.
 	LDX #$16
-	LDA $00FF, X
-	LDA $40FF, X ; [Opcode] [Operand] [Operand] [Read from $4015] {DMC DMA} [Read from Open Bus]
-	AND #$20     ;                                                This DMC DMA does not update the external data bus. Only the internal one.
-	BEQ FAIL_InternalDataBus
+	LDA $40FF, X ; [Opcode] [Operand] [Operand] [Read from $4015] [Read from Open Bus]
+	AND #$10     ; The DMC bit of a $4015 read should still be set. But alas, that only updates the internal data bus, so the read from open bus on the following cycle will still be $40 from the high byte opearnd.
+	BNE FAIL_InternalDataBus
 	
 	;; END OF TEST ;;	
 	
@@ -16920,10 +16898,7 @@ FixRTS:	; Correct the return address so any stack modifications for other functi
 
 LoadSuiteMenuNoRendering:	; This only sets up the pointers for tests and results, as well as menuHeight, without any updates to the nametable. Used in the "run every test in the ROM" subroutine.
 	STY <Copy_Y
-	LDA <suitePointer
-	STA <$00
-	LDA <suitePointer+1
-	STA <$01
+	JSR LSM_CopySuitePointerToByte0
 	; Address $0000 is now the suite pointer.
 	LDY #0
 	; The first part of a suite is the name, which we aren't rendering here, so let's keep looking until we find $FF.
@@ -16932,10 +16907,7 @@ LSMNR_Loop1:
 	INY
 	CMP #$FF
 	BNE LSMNR_Loop1
-	TYA
-	CLC
-	ADC <suitePointer
-	STA <suitePointer
+	JSR LSM_AddYToSuitePointer
 	BCC LSMNR_SkipInc
 	INC <suitePointer+1
 LSMNR_SkipInc:
@@ -16946,10 +16918,7 @@ LSMNR_SkipInc:
 	STX <Copy_X
 LSMNR_Loop2:
 	LDY #0
-	LDA <suitePointer
-	STA <$00
-	LDA <suitePointer+1
-	STA <$01
+	JSR LSM_CopySuitePointerToByte0
 	; Check if we're done with the page.
 	LDA [$0000], Y
 	CMP #$FF
@@ -16967,20 +16936,33 @@ LSMNR_Loop3:
 	INY
 	CMP #$FF
 	BNE LSMNR_Loop3
-	TYA
-	CLC
-	ADC <suitePointer
-	STA <suitePointer
+	JSR LSM_AddYToSuitePointer
 	BCC LSMNR_SkipInc2
 	INC <suitePointer+1
 LSMNR_SkipInc2:
+	JSR LSM_CopySuitePointerToByte0
+	LDY #0
+	LDX <Copy_X
+	JSR LSM_ReadSuiteRow
+	INX	
+	STX <Copy_X
+	; Y = 4.
+	JSR LSM_AddYToSuitePointer
+	BCC LSMNR_SkipInc3
+	INC <suitePointer+1
+LSMNR_SkipInc3:
+	JMP LSMNR_Loop2
+;;;;;;;;;;;;;;;;;;;
+
+LSM_CopySuitePointerToByte0:
 	LDA <suitePointer
 	STA <$00
 	LDA <suitePointer+1
 	STA <$01
-	; Now we grab the result pointer.
-	LDY #0
-	LDX <Copy_X
+	RTS
+;;;;;;
+
+LSM_ReadSuiteRow:
 	LDA [$0000], Y
 	STA <suitePointerList, X
 	INY
@@ -16996,18 +16978,16 @@ LSMNR_SkipInc2:
 	LDA [$0000],Y
 	STA <suiteExecPointerList, X
 	INY
-	INX	
-	STX <Copy_X
-	; Y = 4.
+	RTS
+;;;;;;;
+
+LSM_AddYToSuitePointer:
 	TYA
 	CLC
 	ADC <suitePointer
 	STA <suitePointer
-	BCC LSMNR_SkipInc3
-	INC <suitePointer+1
-LSMNR_SkipInc3:
-	JMP LSMNR_Loop2
-;;;;;;;;;;;;;;;;;;;
+	RTS
+;;;;;;;
 
 LoadSuiteMenu: ; Print a list of tests to run. If these tests have been ran before, print the results too!
 	; assume the beginning of the suite is currently stored at suitePointer
@@ -17020,10 +17000,7 @@ LoadSuiteMenu: ; Print a list of tests to run. If these tests have been ran befo
 	LDA #01
 	STA <dontSetPointer
 	;suitepointer is already set up, so...
-	LDA <suitePointer
-	STA <$00
-	LDA <suitePointer+1
-	STA <$01
+	JSR LSM_CopySuitePointerToByte0
 	JSR PrintTextCentered
 	; set up the PPU address to $20A8
 	LDA #$20
@@ -17033,10 +17010,7 @@ LoadSuiteMenu: ; Print a list of tests to run. If these tests have been ran befo
 	LDX #0
 LSM_Loop:
 	; add Y to suitePointer
-	TYA
-	CLC
-	ADC <suitePointer
-	STA <suitePointer
+	JSR LSM_AddYToSuitePointer
 	BCC LSM_SkipInc
 	INC <suitePointer+1
 LSM_SkipInc:
@@ -17047,10 +17021,7 @@ LSM_SkipInc:
 	BCC LSM_SkipInc2
 	INC <$03
 LSM_SkipInc2:
-	LDA <suitePointer
-	STA <$00
-	LDA <suitePointer+1
-	STA <$01
+	JSR LSM_CopySuitePointerToByte0
 	LDY #0
 	LDA [$0000],Y
 	CMP #$FF
@@ -17062,21 +17033,7 @@ LSM_SkipInc2:
 LSM_DontExitLoop:
 	JSR PrintText
 	; then store the test results pointer
-	LDA [$0000],Y
-	STA <suitePointerList, X
-	INY
-	INX
-	LDA [$0000],Y
-	STA <suitePointerList, X
-	INY
-	DEX
-	LDA [$0000],Y
-	STA <suiteExecPointerList, X
-	INY
-	INX
-	LDA [$0000],Y
-	STA <suiteExecPointerList, X
-	INY
+	JSR LSM_ReadSuiteRow
 	DEX	
 	; let's also update the attribute tables before prepping X for the next loop.
 	TXA
@@ -17659,6 +17616,7 @@ NMI_Menu_Top_NotPressingB:
 	AND #$10 ; Start
 	BEQ NMI_Menu_Top_NotPressingStart
 	JSR AutomaticallyRunEveryTestInROM
+	RTI
 NMI_Menu_Top_NotPressingStart:
 ExitNMI:
 	JSR ResetScroll
@@ -17911,7 +17869,7 @@ RunTest_AllTestSkipDraw1:
 	STA $4015                     ; Disable the DMC.
 	LDA <RunningAllTests          ; Check if this is in the all-test mode.
 	BNE RunTest_AllTestSkipDraw2  ; If so, skip updating the status.
-	LDA <Copy_A
+	JSR DisableNMI	              ; If a test enabled the NMI and forgot to disable it, let's do that real quick before waiting for vblank.
 	JSR WaitForVBlank             ; and wait for VBlank before updating the "...." text with the results.
 	LDX <menuCursorYPos           ; load X for the upcoming subroutines.
 	JSR DrawTEST                  ; draw "PASS" or "FAIL x"
@@ -18013,50 +17971,51 @@ PB_SkipHighlight1:
 	RTS
 ;;;;;;;
 
-PrintByteDecimal:	; Takes the A register and prints a decimal representation of that value on the nametable at the current "v" address.
-	; This doesn't make any stack shenanigans.
-	PHA
-	LDX #$FF
-PBD_HundredsLoop:
-	; Calculate the hundreds digit in decimal.
-	INX
-	SEC
-	SBC #100
-	BCS PBD_HundredsLoop
-	; we underflowed. add 100 back.
-	ADC #100
-	PHA
-	TXA
-	LDX <HighlightTextPrinted
-	BEQ PBD_SkipHighlightHundreds
-	ORA #$80
-PBD_SkipHighlightHundreds:
-	STA $2007
-	PLA
-	LDX #$FF
-PBD_TensLoop:
-	; Calculate the hundreds digit in decimal.
-	INX
-	SEC
-	SBC #10
-	BCS PBD_TensLoop
-	; we underflowed. add 10 back.
-	ADC #10
-	PHA
-	TXA
-	LDX <HighlightTextPrinted
-	BEQ PBD_SkipHighlightTens
-	ORA #$80
-PBD_SkipHighlightTens:
-	STA $2007
-	PLA
-	LDX <HighlightTextPrinted
-	BEQ PBD_SkipHighlightOnes
-	ORA #$80
-PBD_SkipHighlightOnes:
-	STA $2007
-	PLA
-	RTS
+;;; Commented out, since it apparently goes unused. Not a bad idea to keep this around though?
+;PrintByteDecimal:	; Takes the A register and prints a decimal representation of that value on the nametable at the current "v" address.
+;	; This doesn't make any stack shenanigans.
+;	PHA
+;	LDX #$FF
+;PBD_HundredsLoop:
+;	; Calculate the hundreds digit in decimal.
+;	INX
+;	SEC
+;	SBC #100
+;	BCS PBD_HundredsLoop
+;	; we underflowed. add 100 back.
+;	ADC #100
+;	PHA
+;	TXA
+;	LDX <HighlightTextPrinted
+;	BEQ PBD_SkipHighlightHundreds
+;	ORA #$80
+;PBD_SkipHighlightHundreds:
+;	STA $2007
+;	PLA
+;	LDX #$FF
+;PBD_TensLoop:
+;	; Calculate the hundreds digit in decimal.
+;	INX
+;	SEC
+;	SBC #10
+;	BCS PBD_TensLoop
+;	; we underflowed. add 10 back.
+;	ADC #10
+;	PHA
+;	TXA
+;	LDX <HighlightTextPrinted
+;	BEQ PBD_SkipHighlightTens
+;	ORA #$80
+;PBD_SkipHighlightTens:
+;	STA $2007
+;	PLA
+;	LDX <HighlightTextPrinted
+;	BEQ PBD_SkipHighlightOnes
+;	ORA #$80
+;PBD_SkipHighlightOnes:
+;	STA $2007
+;	PLA
+;	RTS
 ;;;;;;;
 
 PrintByteDecimal_MinDigits:	; Takes the A register and prints a decimal representation of that value on the nametable at the current "v" address. Removes trailing zeroes.
@@ -18222,11 +18181,7 @@ Clockslide_29780:
 	JSR Clockslide_18   ; 29780
 	RTS
 ;;;;;;;
-Clockslide_29781:
-	JSR Clockslide_29750; 29762
-	JSR Clockslide_19   ; 29781
-	RTS
-;;;;;;;
+
 Clockslide_4320:
 	JSR ClockslideFromWord
 	.word 4320-12
@@ -18254,7 +18209,8 @@ Clockslide64_Minus_A:;+6
 VblSync_Plus_A_End: ; Moved here for space. This is the end of the VblSync_Plus_A subroutine.
 	JSR ClockslideFromWord
 	.word 59545
-	JSR Clockslide_29781
+	JSR ClockslideFromWord
+	.word 29781
 	BIT $2002
 	RTS
 ;;;;;;;
@@ -18266,25 +18222,25 @@ WaitForVBLSpriteZeroHit:
 	RTS                        ; RTS, and run a BEQ or BNE afterwards.
 ;;;;;;;
 
-VerifySpriteZeroHits:
+VerifySpriteZeroHits:          ; Verify that sprite zero hits work in this emulator, and don't provide false-positives just because sprite zero is on this scanline, and parts of sprite zero overlap visible pixels.
 	                           ; STEP ONE: Intentionally miss a sprite zero hit.
 	JSR DisableRendering       ; Disable rendering so the following can happen even out of vblank.
 	JSR ClearNametable2_With24 ; Clear nametable 2 with tile $24 (empty tiles)
 	JSR ClearPage2             ; Clear Page 2 with all $FFs
 	JSR SetUpSpriteZero        ; Prepare sprite zero with the following values:
-	.byte $04, $C0, $03, $08   ; Single dot on scanline 4, X = 08
+	.byte $00, $C0, $03, $03   ; Single dot on scanline 4, X = 08
 	JSR PrintCHR               ; Update nametable
-	.word $2C21                ; Single dot to overlap the sprite. (we're intentionally missing this one though.)
-	.byte $C0, $FF             ; This will trigger the sprite zero hit.
-	JSR SetPPUADDRFromWord     ; Update t
-	.byte $2C, $00             ; This is also needed for the sprite zero hit.
+	.word $2C00                ; And 8x8 box with a single pixel hole in it. (we're intentionally missing this sprite zero hit.)
+	.byte $E1, $FF             ; This will trigger the sprite zero hit.
 	LDA #2                     ; Page 2 for the OAM DMA
 	STA $4014                  ; Trigger the OAM DMA
 	JSR WaitForVBlank          ; Wait for vblank
 	JSR EnableRendering        ; Draw both the background and sprites.	
 	JSR WaitForVBLSpriteZeroHit; Wait for vblank and load A with $2002.6
 	BNE VerifySpriteZeroHits_F ; Fail the test if the sprite zero hit occurred.
-	INC $200                   ; Move this sprite to scanline 5.
+	JSR PrintCHR               ; Update nametable
+	.word $2C00                ; Single dot to overlap the sprite. (we're intentionally hitting this one)
+	.byte $E2, $FF             ; This will trigger the sprite zero hit.	
 	LDA #2                     ; Page 2 for the OAM DMA
 	STA $4014                  ; Trigger the OAM DMA
 	JSR WaitForVBlank          ; Wait for vblank
@@ -18294,54 +18250,6 @@ VerifySpriteZeroHits:
 ;;;;;;;
 VerifySpriteZeroHits_F:
 	LDA #0
-	RTS
-;;;;;;;
-
-Sync_ToSpriteFlagsClearing:
-	; see TEST_2002FlagTiming
-	SEI
-	LDA #$00
-	STA $4017 ; enable the frame counter IRQ. (Used to determine get/put cycle later)
-	; We actually want to sync to the moment the sprite flags are cleared, rather than vblank beginning.
-	; This will be a lot easier if we use the sprite overflow flag, rather than sprite zero hit.
-	; Right now, page 7 should be all zeroes, which is convenient, because if used a OAM data that would set the sprite overflow flag.
-	JSR WaitForVBlank ; rough VBL sync. We are somewhere between dot 25, and dot 47. Assume 47 since that's the extreme that's ahead.
-	LDA #7
-	STA $4014
-	JSR DisableRendering
-	; Assume we're on scanline 245, dot 336.
-	; Aim for the end of the CPU read occurring on scanline 0 dot 1.
-	
-	JSR ClockslideFromWord
-	.word 1914
-	LDA <$00
-	LDX #0
-Sync_ToSpriteFlagsClearingLoop:
-	LDA #$08
-	NOP
-	STA $2001 ; rendering enabled on dot 321 of scanline 0. (this first time this is ran, at least.)
-	JSR ReadFrom2002WithExactTiming
-	TYA
-	AND #$20
-	STA <$50 ; stalling for 3 cycles without changing flags.
-	NOP
-	NOP
-	NOP
-	NOP
-	BNE Sync_ToSpriteFlagsClearingLoop
-	
-	LDA #0
-	LDX #0
-	.byte $1F
-	.word $4015 ; SLO $4015, X
-	; if this next cycle is a "put", A = $00. If this next cycle is a "get" A = $80.
-	; if the write to $4014 is on a "put" cycle, then there's a 1 cycle delay.
-	PHA
-	LDA #2
-	STA $4014
-	PLA
-	BMI Sync_TSFC_Get
-Sync_TSFC_Get:	
 	RTS
 ;;;;;;;
 
@@ -18438,6 +18346,105 @@ Sync_ToLine0Dot1_Get2:
 
 Sync_ToLine0Dot1:
 	JSR Sync_ToPreRenderDot324
+	RTS
+;;;;;;;
+
+Sync_ToSpriteFlagsClearing:
+	; see TEST_2002FlagTiming
+	SEI
+	LDA #$00
+	STA $4017 ; enable the frame counter IRQ. (Used to determine get/put cycle later)
+	; We actually want to sync to the moment the sprite flags are cleared, rather than vblank beginning.
+	; This will be a lot easier if we use the sprite overflow flag, rather than sprite zero hit.
+	; Right now, page 7 should be all zeroes, which is convenient, because if used a OAM data that would set the sprite overflow flag.
+	JSR WaitForVBlank ; rough VBL sync. We are somewhere between dot 25, and dot 47. Assume 47 since that's the extreme that's ahead.
+	LDA #7
+	STA $4014
+	JSR DisableRendering
+	; Assume we're on scanline 245, dot 336.
+	; Aim for the end of the CPU read occurring on scanline 0 dot 1.
+	
+	JSR ClockslideFromWord
+	.word 1914
+	LDA <$00
+	LDX #0
+Sync_ToSpriteFlagsClearingLoop:
+	LDA #$08
+	NOP
+	STA $2001 ; rendering enabled on dot 321 of scanline 0. (this first time this is ran, at least.)
+	JSR ReadFrom2002WithExactTiming
+	TYA
+	AND #$20
+	STA <$50 ; stalling for 3 cycles without changing flags.
+	NOP
+	NOP
+	NOP
+	NOP
+	BNE Sync_ToSpriteFlagsClearingLoop
+	
+	LDA #0
+	LDX #0
+	.byte $1F
+	.word $4015 ; SLO $4015, X
+	; if this next cycle is a "put", A = $00. If this next cycle is a "get" A = $80.
+	; if the write to $4014 is on a "put" cycle, then there's a 1 cycle delay.
+	PHA
+	LDA #2
+	STA $4014
+	PLA
+	BMI Sync_TSFC_Get
+Sync_TSFC_Get:	
+	RTS
+;;;;;;;
+
+FAIL_MisalignedOAMDMA:
+	JMP TEST_Fail
+
+TEST_MisalignedOAMDMA_OAM:
+	.byte $07, $C0, $00, $80 
+
+TEST_MisalignedOAMDMA:
+	;;; Test 1 [Misaligned OAM DMA]: Verify sprite zero hits before running the actual test. ;;;
+	JSR VerifySpriteZeroHits ; Use this subroutine to verify if sprite zero hits are working.
+	BEQ FAIL_MisalignedOAMDMA; And if they aren't, fail the test.
+	INC <ErrorCode
+	
+	;;; Test 2 [Misaligned OAM DMA]: If the primary OAM Address is non-zero when the OAM DMA occurs, then the data is offset. ;;;
+	; This is an easy one.
+	; Basically, if the OAM Address is non-zero when the OAM DMA occurs, then the DMA will begin at a non-zero address of OAM and loop around at some point.
+	; In this test, I set the OAM Address to $80, and the data at address $280 will end up in sprite zero.
+	
+	JSR ClearPage2
+	LDX #3
+TEST_MisalignedOAMDMA_Loop:
+	LDA TEST_MisalignedOAMDMA_OAM, X
+	STA $280, X
+	DEX
+	BPL TEST_MisalignedOAMDMA_Loop
+	
+	JSR PrintCHR
+	.word $2C30
+	.byte $C0, $FF
+	
+	JSR ResetScroll_2C00
+	JSR WaitForVBlank
+	LDA #$80 
+	STA $2003 ; OAM Address = $80
+	
+	LDA #2
+	STA $4014 ; OAM DMA, starting at address $200, but writing to address $80 of OAM, ending at address $7F.
+	
+	LDA #$FF  ;
+	STA $2003 ; 
+	STA $2004 ; Return tha OAM Address back to zero without OAM corruption.
+	
+	JSR Clockslide_29780
+	
+	LDA $2002
+	AND #$40
+	BEQ FAIL_MisalignedOAMDMA
+	
+	LDA #1
 	RTS
 ;;;;;;;
 
@@ -18620,8 +18627,8 @@ DMASyncWithoutOpenBus:
 	; It doesn't rely on reading open bus, rather ii just simply relies on perfectly timed DMAs, and the 2 or 3 cpu cycle delay after writing to $4015.
 	; It's worth noting that function *is* consistent on hardware, and it does work. However, despite this, a lot of emulators have incorrect timing for reads from $4015, and won't actually be in sync after this runs.
 	; Hence the existence of the open bus DMA Sync routine, but wouldn't you know it- even fewer emulators implement the DMC DMA updating the data bus, so... not much I can do about that.
-	STX <Copy_X
-	STY <Copy_Y
+	STX <$0E ; I can't use Copy_X because it's used by ClockslideFromWord
+	STY <$0F ; I can't use Copy_Y because it's used by ClockslideFromWord
 	LDX #0
 	LDA #$FF
 	STA $4012 ; Sample address $FFC0.
@@ -18690,14 +18697,13 @@ dma_sync_first:
     STA $4015
 	LDA #$10
     STA $4015
-	LDX <Copy_X
-	LDY <Copy_Y
 	NOP
+sync_dmc_fail:
+	LDX <$0E
+	LDY <$0F
 	RTS				  ; 412 -> 406
 	; the next DMA is at (432) cycles, so we have 406 cycles to go.
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-sync_dmc_fail:
-	RTS	; The DMA timing will be way off on this test, but it was unable to sync anyway, so... Better than infinite looping?
 
 VerifyReturnAddressesAreCorrect:
 	TSX

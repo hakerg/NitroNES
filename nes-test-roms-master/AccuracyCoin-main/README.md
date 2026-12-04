@@ -3,11 +3,11 @@ AccuracyCoin is a large collection of NES accuracy tests on a single NROM cartri
 
 This ROM was designed for an NTSC console with an RP2A03G CPU and RP2C02G PPU. Some tests might be automatically skipped on hardware with a different revision.
 
-This ROM currently has 141 tests. These tests print "PASS" or "FAIL" on screen, and in the event of a failure, this ROM also provides an error code. In addition to those tests, this ROM also has 5 tests labeled "DRAW", which don't actually test for anything; rather, they simply print information on screen.
+This ROM currently has 144 tests. These tests print "PASS" or "FAIL" on screen, and in the event of a failure, this ROM also provides an error code. In addition to those tests, this ROM also has 5 tests labeled "DRAW", which don't actually test for anything; rather, they simply print information on screen.
 
 Here's an example of the menu in this ROM shown on an emulator failing a test, passing others, a few tests on screen haven't been run yet, and a test marked to be skipped. (The cursor is currently next to the "Dummy Read Cycles" test.)
 
-<img width="512" height="480" alt="AccuracyCoin_Example" src="https://github.com/user-attachments/assets/f0f82ee6-a73d-4b89-9532-5b5d4e0e9d14" />
+<img width="512" height="480" alt="AccuracyCoin_Example" src="https://github.com/user-attachments/assets/a8b9aecf-7d9c-49ad-9c1c-15f4fd60705a" />
 
 # Navigating the menus
 Use the D-Pad to move the cursor up or down.  
@@ -20,7 +20,7 @@ If the cursor is at the top of the page (highlighting the current page index), p
 
 Examples:
 
-<img width="546" height="240" alt="AccuracyCoin_ResultScreen" src="https://github.com/user-attachments/assets/6f725c67-7c05-4de6-8dc2-4a4d09e49c7b" />
+<img width="538" height="240" alt="AccuracyCoin_ResultScreen" src="https://github.com/user-attachments/assets/902c6cdb-7dfa-4625-b67b-6959c9b11634" />
 
 Any test with multiple acceptable passing behaviors will be drawn with a light blue number over it.
 
@@ -309,10 +309,10 @@ For more information, I recommend reading the fully commented assembly code for 
   7: The IRQ flag should not be cleared yet the APU transitions from a "get" cycle to a "put" cycle.  
   8: Changing the frame counter to 5-step mode after the flag was set should not clear the flag.  
   9: Disabling the IRQ flag should clear the IRQ flag.  
-  A: The IRQ flag was enabled too early. (writing to $4017 on an odd CPU cycle.)  
-  B: The IRQ flag was enabled too late. (writing to $4017 on an odd CPU cycle.)  
-  C: The IRQ flag was enabled too early. (writing to $4017 on an even CPU cycle.)  
-  D: The IRQ flag was enabled too late. (writing to $4017 on an even CPU cycle.)  
+  A: The IRQ flag was enabled too early. (writing to $4017 on a "put" cycle.)  
+  B: The IRQ flag was enabled too late. (writing to $4017 on a "put" cycle.)  
+  C: The IRQ flag was enabled too early. (writing to $4017 on a "get" cycle.)  
+  D: The IRQ flag was enabled too late. (writing to $4017 on a "get" cycle.)  
   E: Reading $4015 on the last cycle before the IRQ flag is set should not clear the IRQ flag. (it gets set on the following 2 CPU cycles)  
   F: Reading $4015 on the same cycle the IRQ flag is set should not clear the IRQ flag. (it gets set again on the following CPU cycle)  
   G: Reading $4015 1 cycle later than the previous test should not clear the IRQ flag. (it gets set again on this CPU cycle)  
@@ -390,7 +390,94 @@ For more information, I recommend reading the fully commented assembly code for 
   6: (NES / AV Famicom only) The "put"/"halt" cycles of the DMC DMA should be able to clock the controller if the DMA occurs during a read from $4016. The LDA instruction should clock the controller again after the DMC DMA's "get" cycle.  
   7: (NES / AV Famicom only) If the DMC DMA "get" cycle has a bus conflict with $4016, the controller will only get clocked once during LDA $4016 even with the DMC DMA occurring.  
 
-## Page 15: Power On State
+## Page 15: CPU Behavior 2
+
+### Instruction Timing
+  1: The DMA should update the data bus.  
+  2: The DMA timing is not accurate enough to test this.  
+  3: JSR should take 6 CPU cycles.  
+  4: RTS should take 6 CPU cycles.  
+  5: BRK should take 7 CPU cycles.  
+  6: RTI should take 6 CPU cycles.  
+  7: PHP should take 3 CPU cycles.  
+  8: PLA should take 4 CPU cycles.  
+  9: PHP should take 3 CPU cycles.  
+  A: PLP should take 4 CPU cycles.  
+  B: JMP should take 3 CPU cycles.  
+  C: JMP (indirect) should take 5 CPU cycles.  
+  D: Instructions using immediate addressing should take 2 CPU cycles.  
+  E: Non-read-modify-write instructions using zero page addressing should take 3 CPU cycles.  
+  F: Read-modify-write instructions using zero page addressing should take 5 CPU cycles.  
+  G: Non-read-modify-write instructions using indexed zero page addressing should take 4 CPU cycles.  
+  H: Read-modify-write instructions using indexed zero page addressing should take 6 CPU cycles.  
+  I: Non-read-modify-write instructions using absolute addressing should take 4 CPU cycles.  
+  J: Read-modify-write instructions using absolute addressing should take 6 CPU cycles.  
+  K: STA instructions using indexed absolute addressing should always take 5 CPU cycles, even if a page boundary was not crossed.  
+  L: Non-read-modify-write instructions using indexed absolute addressing (excluding STA) should take 4 CPU cycles if a page boundary was not crossed, and 5 CPU cycles if a page boundary was crossed.  
+  M: Read-modify-write instructions using indexed absolute addressing should always take 7 CPU cycles, even if a page boundary was not crossed.  
+  N: Instructions using (indirect, X) addressing should take 6 CPU cycles.  
+  O: Instructions using (indirect), Y addressing should take 5 CPU cycles if a page boundary was not crossed, and 6 CPU cycles if a page boundary was crossed.  
+  P: Instructions using implied addressing should take 2 CPU cycles.  
+  Q: Branches that do not get taken should take 2 CPU cycles.  
+  R: Branches that get taken and do not cross a page boundary should take 3 CPU cycles.  
+  S: Branches that get taken and cross a page boundary should take 4 CPU cycles.  
+
+### Implied Dummy Reads
+  0: Your emulator did not pass the "SLO Absolute, X" test.  
+  1: There were unexpected extra bits when reading from a controller port that should not have been set.  
+  2: Your emulator did not implement the frame counter interrupt flag properly.  
+  3: Your emulator did not update the data bus when the DMC DMA occurred, or your DMA timing is off.  
+  4: Your emulator did not correctly emulate open bus behavior. (Or if your emulator crashes here, the cycles of JSR are in the wrong order.)  
+  5: ASL A should perform a dummy read on cycle 2. (The PC was incremented after reading the opcode in the previous cycle, so these dummy reads should occur from the new location of the PC.)  
+  6: CLC should perform a dummy read on cycle 2.  
+  7: LSR A should perform a dummy read on cycle 2.  
+  8: CLI should perform a dummy read on cycle 2.  
+  9: DEY should perform a dummy read on cycle 2.  
+  A: TXA should perform a dummy read on cycle 2.  
+  B: TYA should perform a dummy read on cycle 2.  
+  C: TXS should perform a dummy read on cycle 2.  
+  D: INY should perform a dummy read on cycle 2.  
+  E: DEX should perform a dummy read on cycle 2.  
+  F: CLD should perform a dummy read on cycle 2.  
+  G: ROL A should perform a dummy read on cycle 2.  
+  H: SEC should perform a dummy read on cycle 2.  
+  I: ROR A should perform a dummy read on cycle 2.  
+  J: SEI should perform a dummy read on cycle 2.  
+  K: TAY should perform a dummy read on cycle 2.  
+  L: TAX should perform a dummy read on cycle 2.  
+  M: CLV should perform a dummy read on cycle 2.  
+  N: TSX should perform a dummy read on cycle 2.  
+  O: INX should perform a dummy read on cycle 2.  
+  P: SED should perform a dummy read on cycle 2.  
+  Q: NOP should perform a dummy read on cycle 2.  
+  R: PHP should perform a dummy read on cycle 2.  
+  S: PHA should perform a dummy read on cycle 2.  
+  T: PLP should perform a dummy read on cycle 2.  
+  U: PLA should perform a dummy read on cycle 2.  
+  V: BRK should perform a dummy read on cycle 2.  
+  W: RTI should perform a dummy read on cycle 2.  
+  X: RTS should perform a dummy read on cycle 2.  
+  Y: RTS should perform a dummy read on cycle 6.  
+
+### Branch Dummy Reads
+  1: Your emulator does not accurately emulate RAM Mirroring.  
+  2: Your emulator does not accurately emulate the PPU Open Bus.  
+  3: Your emulator does not accurately emulate reads from address $2004.  
+  4: The third CPU cycle of branch instructions should dummy read from the byte following the operand.  
+  5: The fourth CPU cycle of branch instructions (if the branch crosses a page boundary) should dummy read from the location of the PC before correcting the high byte.  
+
+### JSR Edge Cases
+  1: Your emulator pushed the wrong value for the return address.  
+  2: JSR should push the return address to the stack between reading the first and second operand.
+  3: Your emulator has incorrect open bus emulation.  
+  4: JSR should leave the value of the second operand on the data bus.  
+
+### Internal Data Bus
+  1: Reading from open bus should work correctly when crossing a page boundary. DMC DMA Timing should be correct.  
+  2: The DMC DMA Bus Conflict with $4015 cannot affect the internal data bus.  
+  2: Reads from $4015 only update the internal data bus and cannot affect the external data bus.  
+
+## Page 16: Power On State
 
 ### DRAW PPU Reset Flag
   This test attempts to write to the ppu registers before the end of the first VBlank.  
@@ -467,7 +554,7 @@ or
 00 08 00 00 08 02 03 02
 </pre>
 
-## Page 16: PPU Behavior  
+## Page 17: PPU Behavior  
 
 ### CHR ROM is not Writable
   1: Writes to the PPU Address space from the range $0000 through $1FFF should not overwrite the CHR data if the cartridge has CHR ROM instead of CHR RAM.  
@@ -500,20 +587,7 @@ or
   6: With "Greyscale Mode" enabled, the lower four bits of the value read should all be zero.  
   7: With "Greyscale Mode" enabled, the lower four bits of the value written should be unaffected.
 
-### Rendering Flag Behavior
-  1: Background shift registers should not be initialized or clocked when rendering is entirely disabled.  
-  2: Background shift registers should be initialized and clocked when only rendering sprites.  
-  3: Sprite Evaluation should still occur when only rendering the background.  
-  
-### $2007 Read w/ Rendering
-  1: Sprite Zero Hits should be working.  
-  2: Reading from $2007 while rendering is enabled should result in a vertical increment of v.  
-
-### Attributes as Tiles
-  1: Moving the PPU t register to an attribute table should render the attribute bytes as tile data in scanlines 0 to 15. Results are tested via a sprite zero hit.  
-  2: With the t register pointing to an attribute table, scanlines 16 to 239 should be from the same nametable as the attributes.  
-
-## Page 17: PPU VBlank Timing
+## Page 18: PPU VBlank Timing
 
 ### VBlank Beginning
   1: The PPU Register $2002 VBlank flag was not set at the correct PPU cycle.  
@@ -544,7 +618,7 @@ or
 ### NMI Disabled at VBlank
   1: The NMI could occur too late or was disabled too early.  
 
-## Page 18: Sprite Evaluation
+## Page 19: Sprite Evaluation
 
 ### Sprite Overflow Behavior
   1: Evaluating 9 sprites in a single scanline should set the Sprite Overflow Flag.  
@@ -579,6 +653,10 @@ or
   4: Writing to $2000 to disable 16 pixel tall sprites at the beginning of HBlank should properly prevent an otherwise in-range 16 pixel tall sprite from extending into the current scanline.  
   5: This does the same thing as error code 4, but writes to $2000 after sprite zero would be prepared in the sprite shift registers. The data should still exist in the shift registers despite it now being out of range.  
 
+### Misaligned OAM DMA
+  1: Sprite Zero Hits should be working.  
+  2: If an OAM DMA occurs while the OAM Address is non-zero, then the OAM DMA should start writing at a non-zero address of OAM.  
+
 ### Arbitrary Sprite Zero
   1: Sprite 0 should trigger a sprite zero hit. No other sprite should.  
   2: The first processed sprite of a scanline should be treated as "sprite zero".  
@@ -593,6 +671,21 @@ or
   6: The same as test 4, but the initial OAM address was $02 instead of $01. If you see this error code, you might have a false positive on test 4.  
   7: The same as test 5, but the initial OAM address was $03 instead of $01. If you see this error code, you might have a false positive on test 5.  
 
+### OAM Corruption
+  1: This emulator failed to sync the CPU to VBlank during a test that ran when the ROM boots.  
+  2: OAM Corruption should "corrupt" a row in OAM by copying the 8 values from row 0 to another row.  
+  3: This corruption should not occur immediately after disabling rendering.  
+  4: This corruption should not occur immediately after re-enabling rendering.  
+
+## Page 20: PPU Misc.
+
+### t Register Quirks
+  1: Sprite Zero Hits should be working.  
+  2: Writing to $2006 should overwrite some of the bits set up by writing to $2005.  
+  3: Writes to $2005 and $2006 should use the same "write latch". Tested by performing a single write to $2006 and then writing to $2005.  
+  4: Writes to $2005 and $2006 should use the same "write latch". Tested by performing a single write to $2005 and then writing to $2006.  
+  5: Writing to $2000 between writes to $2006 should still properly set the "nametable select" bits of the t register.  
+
 ### Address $2004 Behavior
   1: Writes to $2004 should update OAM and increment the OAM address by 1.  
   2: Reads from $2004 should give you a value in OAM, but do not increment the OAM address.  
@@ -605,49 +698,19 @@ or
   9: Reads from $2004 during PPU cycles 256 to 320 of a visible scanline (with rendering enabled) should always read $FF.  
   A: Writing to $2004 on a visible scanline should increment the OAM address by 4, and then bitwise AND the OAM address with $FC.  
 
-### OAM Corruption
-  1: This emulator failed to sync the CPU to VBlank during a test that ran when the ROM boots.  
-  2: OAM Corruption should "corrupt" a row in OAM by copying the 8 values from row 0 to another row.  
-  3: This corruption should not occur immediately after disabling rendering.  
-  4: This corruption should not occur immediately after re-enabling rendering.  
-
 ### INC $4014
   1: The DMC DMA should update the data bus.  
   2: The OAM DMA should use the value of the second write to $4014 as the page number. Requires precise DMC DMA timing, results are tested via a sprite zero hit.  
   3: Only a single OAM DMA should occur despite two writes to $4014.  
 
-## Page 19: PPU Misc.
-
-### t Register Quirks
+### Rendering Flag Behavior
+  1: Background shift registers should not be initialized or clocked when rendering is entirely disabled.  
+  2: Background shift registers should be initialized and clocked when only rendering sprites.  
+  3: Sprite Evaluation should still occur when only rendering the background.  
+  
+### $2007 Read w/ Rendering
   1: Sprite Zero Hits should be working.  
-  2: Writing to $2006 should overwrite some of the bits set up by writing to $2005.  
-  3: Writes to $2005 and $2006 should use the same "write latch". Tested by performing a single write to $2006 and then writing to $2005.  
-  4: Writes to $2005 and $2006 should use the same "write latch". Tested by performing a single write to $2005 and then writing to $2006.  
-  5: Writing to $2000 between writes to $2006 should still properly set the "nametable select" bits of the t register.  
-
-### Stale BG Shift Registers
-  1: Sprite Zero Hits should be working.  
-  2: Sprite Zero hits shouldn't occur if sprite zero isn't overlapping a solid pixel.  
-  3: The background shift registers should not be clocked during H-Blank or F-Blank. After re-enabling rendering, a sprite zero hit should be able to occur entirely on stale background shift register data.  
-  4: The sprite shifters should treat all sprites X positions as 0 if rendering has already been disabled and remains that way during dot 339.  
-
-### Stale Sprite Shift Registers
-  1: Sprite Zero Hits should be working.  
-  2: Sprite counters should continue clocking during F-Blank.  
-  3: The sprite shift registers should not be clocked during F-Blank or H-Blank.  
-  4: Sprite Zero hits shouldn't occur at X=$FF.  
-  5: Sprites should be drawn as soon as rendering is enabled if the shifters were reset during H-Blank, but dot 339 was during F-Blank.  
-  6: F-Blank should prevent the shift registers and counters from being reloaded during H-Blank, allowing the sprite to be drawn as soon as rendering is re-enabled.  
-
-### BG Serial In
-  1: Sprite zero hits should not occur when the nametable is entirely blank.  
-  2: Background shift registers should bring in a 1 into bit 0 when shifted. These can be drawn on screen with carefully timed writes to $2001 to enable/disable rendering to skip reloading the shift registers.  
-
-### Sprites On Scanline 0
-  1: Sprites at Y=0 should actually be drawn at Y=1.  
-  2: A sprite should be able to be drawn at Y=0 via the pre-render scanline's sprite fetch with stale secondary OAM data.  
-  3: (RGB PPU Only) Sprite zero hits should not occur at X=$00 during this test on an RGB PPU.  
-  3: (Composite PPU Only) Sprites on scanline zero with non-zero X positions in OAM will draw a single pixel at X=0 on frames after the pre-render line skips a cycle.  
+  2: Reading from $2007 while rendering is enabled should result in a vertical increment of v.  
 
 ### $2004 Stress Test  
   1: This emulator failed to sync the CPU to VBlank during a test that ran when the ROM boots.  
@@ -658,6 +721,22 @@ or
   1: This emulator failed to sync the CPU to VBlank during a test that ran when the ROM boots.  
   2: Reading from $2007 should set up the PPU Read Buffer two ppu cycles after the CPU Read ends. Reading from $2007 (with rendering enabled) should set up the PPU Read Buffer with the same value as the resulting read from the background or sprite fetch that occurred on the same ppu cycle as the read for the PPU Read Buffer. If you fail this test, you are likely reading from memory to set up the PPU Read Buffer on the wrong ppu cycle, missing dummy nametable reads during sprite fetch, or missing dummy nametable reads at the end of a scanline.  
 
+## Page 21: Advanced Background Evaluation
+
+### Attributes as Tiles
+  1: Moving the PPU t register to an attribute table should render the attribute bytes as tile data in scanlines 0 to 15. Results are tested via a sprite zero hit.  
+  2: With the t register pointing to an attribute table, scanlines 16 to 239 should be from the same nametable as the attributes.  
+
+### Stale BG Shift Registers
+  1: Sprite Zero Hits should be working.  
+  2: Sprite Zero hits shouldn't occur if sprite zero isn't overlapping a solid pixel.  
+  3: The background shift registers should not be clocked during H-Blank or F-Blank. After re-enabling rendering, a sprite zero hit should be able to occur entirely on stale background shift register data.  
+  4: The sprite shifters should treat all sprites X positions as 0 if rendering has already been disabled and remains that way during dot 339.  
+
+### BG Serial In
+  1: Sprite zero hits should not occur when the nametable is entirely blank.  
+  2: Background shift registers should bring in a 1 into bit 0 when shifted. These can be drawn on screen with carefully timed writes to $2001 to enable/disable rendering to skip reloading the shift registers.  
+
 ### ALE + Read
   1: Sprite Zero Hits should be working.  
   2: A well timed read from $2007 should be able to affect the PPU Address Bus during the background read cadence, reading a bit plane from an unintended address.  
@@ -666,89 +745,32 @@ or
   1: Sprite Zero Hits should be working.  
   2: A well timed to $2006 should be able to affect the PPU Address Bus during the background read cadence, performing a nametable fetch from an unintended address.  
 
-## Page 20: CPU Behavior 2
+## Page 22: Advanced Sprite Evaluation
 
-### Instruction Timing
-  1: The DMA should update the data bus.  
-  2: The DMA timing is not accurate enough to test this.  
-  3: The immediate addressed instructions should take 2 CPU cycles.  
-  4: The zero page addressing mode for non-read-modify-write instructions should take 3 cycles.  
-  5: The zero page addressing mode for read-modify-write instructions should take 5 cycles.  
-  6: The indexed zero page addressing mode for non-read-modify-write instructions should take 4 cycles.  
-  7: The indexed zero page addressing mode for read-modify-write instructions should take 6 cycles.  
-  8: The absolute addressing mode for non-read-modify-write instructions should take 4 cycles.  
-  9: The absolute addressing mode for read-modify-write instructions should take 6 cycles.  
-  A: The indexed absolute addressing mode for STA instructions should always take 5 cycles.  
-  B: The indexed absolute addressing mode for many instructions should take an extra cycle if the page boundary was crossed.  
-  C: The indexed absolute addressing mode for read-modify-write instructions should always take 7 cycles.  
-  D: The indirect, X instructions should always take 6 cycles (well, except for the unofficial ones).  
-  E: The indirect, Y instructions should take an extra cycle if a page boundary is crossed.  
-  F: The implied instructions should take 2 cycles.  
-  G: PHP should take 3 cycles.  
-  H: PHA should take 3 cycles.  
-  I: PLP should take 4 cycles.  
-  J: PLA should take 4 cycles.  
-  K: JMP should take 3 cycles.  
-  L: JSR should take 6 cycles.  
-  M: RTS should take 6 cycles.  
-  N: RTI should take 6 cycles.  
-  O: BRK should take 7 cycles.  
-  P: JMP (indirect) should take 5 cycles.  
-
-### Implied Dummy Reads
-  0: Your emulator did not pass the "SLO Absolute, X" test.  
-  1: There were unexpected extra bits when reading from a controller port that should not have been set.  
-  2: Your emulator did not implement the frame counter interrupt flag properly.  
-  3: Your emulator did not update the data bus when the DMC DMA occurred, or your DMA timing is off.  
-  4: Your emulator did not correctly emulate open bus behavior. (Or if your emulator crashes here, the cycles of JSR are in the wrong order.)  
-  5: ASL A should perform a dummy read on cycle 2. (The PC was incremented after reading the opcode in the previous cycle, so these dummy reads should occur from the new location of the PC.)  
-  6: CLC should perform a dummy read on cycle 2.  
-  7: LSR A should perform a dummy read on cycle 2.  
-  8: CLI should perform a dummy read on cycle 2.  
-  9: DEY should perform a dummy read on cycle 2.  
-  A: TXA should perform a dummy read on cycle 2.  
-  B: TYA should perform a dummy read on cycle 2.  
-  C: TXS should perform a dummy read on cycle 2.  
-  D: INY should perform a dummy read on cycle 2.  
-  E: DEX should perform a dummy read on cycle 2.  
-  F: CLD should perform a dummy read on cycle 2.  
-  G: ROL A should perform a dummy read on cycle 2.  
-  H: SEC should perform a dummy read on cycle 2.  
-  I: ROR A should perform a dummy read on cycle 2.  
-  J: SEI should perform a dummy read on cycle 2.  
-  K: TAY should perform a dummy read on cycle 2.  
-  L: TAX should perform a dummy read on cycle 2.  
-  M: CLV should perform a dummy read on cycle 2.  
-  N: TSX should perform a dummy read on cycle 2.  
-  O: INX should perform a dummy read on cycle 2.  
-  P: SED should perform a dummy read on cycle 2.  
-  Q: NOP should perform a dummy read on cycle 2.  
-  R: PHP should perform a dummy read on cycle 2.  
-  S: PHA should perform a dummy read on cycle 2.  
-  T: PLP should perform a dummy read on cycle 2.  
-  U: PLA should perform a dummy read on cycle 2.  
-  V: BRK should perform a dummy read on cycle 2.  
-  W: RTI should perform a dummy read on cycle 2.  
-  X: RTS should perform a dummy read on cycle 2.  
-  Y: RTS should perform a dummy read on cycle 6.  
-
-### Branch Dummy Reads
-  1: Your emulator does not accurately emulate RAM Mirroring.  
-  2: Your emulator does not accurately emulate the PPU Open Bus.  
-  3: Your emulator does not accurately emulate reads from address $2004.  
-  4: The third CPU cycle of branch instructions should dummy read from the byte following the operand.  
-  5: The fourth CPU cycle of branch instructions (if the branch crosses a page boundary) should dummy read from the location of the PC before correcting the high byte.  
-
-### JSR Edge Cases
-  1: Your emulator pushed the wrong value for the return address.  
-  2: JSR should push the return address to the stack between reading the first and second operand.
-  3: Your emulator has incorrect open bus emulation.  
-  4: JSR should leave the value of the second operand on the data bus.  
-
-### Internal Data Bus
-  1: Reading from open bus should work correctly when crossing a page boundary. DMC DMA Timing should be correct.  
-  2: The DMC DMA Bus Conflict with $4015 cannot affect the internal data bus.  
-  2: Reads from $4015 only update the internal data bus and cannot affect the external data bus.  
+### Sprites On Scanline 0
+  1: Sprites at Y=0 should actually be drawn at Y=1.  
+  2: A sprite should be able to be drawn at Y=0 via the pre-render scanline's sprite fetch with stale secondary OAM data.  
+  3: (RGB PPU Only) Sprite zero hits should not occur at X=$00 during this test on an RGB PPU.  
+  3: (Composite PPU Only) Sprites on scanline zero with non-zero X positions in OAM will draw a single pixel at X=0 on frames after the pre-render line skips a cycle.  
+  
+### Stale Sprite Shift Registers
+  1: Sprite Zero Hits should be working.  
+  2: Sprite counters should continue clocking during F-Blank.  
+  3: The sprite shift registers should not be clocked during F-Blank or H-Blank.  
+  4: Sprite Zero hits shouldn't occur at X=$FF.  
+  5: Sprites should be drawn as soon as rendering is enabled if the shifters were reset during H-Blank, but dot 339 was during F-Blank.  
+  6: F-Blank should prevent the shift registers and counters from being reloaded during H-Blank, allowing the sprite to be drawn as soon as rendering is re-enabled.  
+  
+### Frozen OAM2 Increment
+  1: Sprite Zero Hits should be working.  
+  2: If the "OAM2 Overflowed Flag" is raised, the OAM2 Address cannot be incremented. Precise toggles of rendering can keep this flag raised during Sprite Fetch.  
+  3: If the OAM2 address overflows for any reason, including the end of sprite fetch where the address is incremented on dot 321, the "OAM2 Overflowed Flag" is raised.  
+  4: If the OAM2 Overflowed flag is not set, then Sprite Fetch should work as normal.  
+  
+### Misaligned OAM2 Address
+  1: Sprite Zero Hits should be working.  
+  2: Reading from Address $2004 between dots 321 and 340 of a scanline should (under normal conditions) read from index 0 of OAM2.  
+  3: If rendering is disabled temporarily during sprite fetch and quickly re-enabled, then the OAM2 Address did not increment while rendering was disabled, so reading from address $2004 between dots 321 and 340 of this scanline will now read from a different OAM2 address.  
 
 # Success Codes
 Some tests have multiple acceptable behaviors that are tested for in this ROM. The behavior used will either be printed on screen after running the test, or you'll see a "success code" on the all-test table.  
