@@ -79,3 +79,18 @@ set_property(TARGET accuracy_coin PROPERTY CXX_STANDARD 23)
 set_property(TARGET accuracy_coin PROPERTY CXX_STANDARD_REQUIRED ON)
 target_include_directories(accuracy_coin PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_options(accuracy_coin PRIVATE -static-libgcc -static-libstdc++ -static)
+
+# ------------------------------------
+# Narzedzia wydajnosciowe
+# ------------------------------------
+add_executable(nes_bench test/nes_bench_main.cpp)
+set_property(TARGET nes_bench PROPERTY CXX_STANDARD 23)
+set_property(TARGET nes_bench PROPERTY CXX_STANDARD_REQUIRED ON)
+target_include_directories(nes_bench PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_options(nes_bench PRIVATE -g)
+target_link_options(nes_bench PRIVATE -static-libgcc -static-libstdc++ -static)
+
+add_executable(sampler test/sampler_main.cpp)
+set_property(TARGET sampler PROPERTY CXX_STANDARD 23)
+target_link_libraries(sampler PRIVATE psapi winmm)
+target_link_options(sampler PRIVATE -static-libgcc -static-libstdc++ -static)
