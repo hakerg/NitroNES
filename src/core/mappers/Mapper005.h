@@ -176,10 +176,6 @@ public:
         ppuAccessCount++;
     }
 
-    void clockPpu() override {
-        Mapper::clockPpu();
-    }
-
     void clock() override {
         audio.clock();
         if (ppuReadThisCpuCycle) {

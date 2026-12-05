@@ -17,7 +17,7 @@ public:
     virtual void    latchControllers()                           {}
 };
 
-class A2A03 : public ICPUBus, public IDMA {
+class A2A03 : public IDMA {
 public:
     bool isControllerStrobeActive() const { return controllerStrobe; }
 
@@ -39,7 +39,7 @@ public:
 
     void clockPhi1() {
         apu.clock(isAPUPutCycle);
-        cpu.clockPhi1();
+        cpu.clockPhi1(dma.getRDYOut());
         dma.clockPhi1(isAPUPutCycle);
         apu.emitTrace();
     }
@@ -51,7 +51,10 @@ public:
 
     void clockPhi2() {
         dma.clockPhi2();
-        cpu.clockPhi2();
+        std::optional<uint8_t> dataBus;
+        if (cpu.isRead() && !dma.overridesAddr()) dataBus = readData();
+        const bool nmiLine = core().pollNMI();
+        cpu.clockPhi2(dataBus, nmiLine, irqLine());
 
         if (controllerStrobe && !isAPUPutCycle) {
             core().latchControllers();
@@ -81,15 +84,6 @@ public:
         return reinterpret_cast<const char*>(&controllerStrobe + 1) - reinterpret_cast<const char*>(&cpu);
     }
 
-    uint8_t cpuReadData() override {
-        if (dma.overridesAddr()) return busData;
-        return readData();
-    }
-
-    bool pollNMI() override { return core().pollNMI(); }
-    bool pollIRQ() override { return !(apu.irqAsserted() || core().irqAsserted()); }
-    bool pollRDY() override { return dma.getRDYOut(); }
-    bool isReadOverridden() override { return dma.overridesAddr(); }
     bool dmcReadyForFetch() override { return apu.dmcReadyForFetch(); }
     bool dmcHasBytesRemaining() override { return apu.dmcHasBytesRemaining(); }
     bool dmcDMAHaltOnPut()   override { return apu.dmcDMAHaltOnPut(); }
@@ -181,6 +175,7 @@ public:
 
 private:
     static IA2A03& core() { return *NESBus::instance().core; }
+    bool irqLine() { return !(apu.irqAsserted() || core().irqAsserted()); }
 
 
     CPU6502 cpu;

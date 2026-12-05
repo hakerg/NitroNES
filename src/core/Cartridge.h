@@ -96,6 +96,7 @@ public:
             throw std::runtime_error("[Cartridge] unsupported iNES mapper #"
                                      + std::to_string((int)mapperID));
 
+        mapperObservesPpuBus = pMapper->observesPpuBus();
         pMapper->setChrRam1kBanks((uint16_t)(chrRomSize / 1024));
         pMapper->setAudioSettings(audioSettings);
     }
@@ -114,8 +115,8 @@ public:
 
     bool irqState() const { return pMapper->irqState(); }
     void irqClear()       { pMapper->irqClear(); }
-    void ppuAddress(uint16_t addr) { pMapper->ppuAddress(addr); }
-    void clockPpu()        { pMapper->clockPpu(); }
+    void ppuAddress(uint16_t addr) { if (mapperObservesPpuBus) pMapper->ppuAddress(addr); }
+    void clockPpu()                { if (mapperObservesPpuBus) pMapper->clockPpu(); }
     void clock()          { pMapper->clock(); }
 
     float audioOutput() const { return pMapper->audioOutput(); }
@@ -188,4 +189,5 @@ private:
     size_t prgRamSize = 0;
 
     clone_ptr<Mapper> pMapper;
+    bool mapperObservesPpuBus = false;
 };

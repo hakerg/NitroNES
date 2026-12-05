@@ -2,19 +2,10 @@
 #include "DelayedPin.h"
 #include "NESBus.h"
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <format>
 #include "Tracer.h"
-
-class ICPUBus {
-public:
-    virtual ~ICPUBus() = default;
-    virtual uint8_t cpuReadData() = 0;
-    virtual bool pollNMI() = 0;
-    virtual bool pollIRQ() = 0;
-    virtual bool pollRDY() = 0;
-    virtual bool isReadOverridden() = 0;
-};
 
 class CPU6502 {
 public:
@@ -58,8 +49,8 @@ public:
         nextOp = &CPU6502::opFetch;
     }
 
-    void clockPhi1() {
-        rdyLevel = bus().pollRDY();
+    void clockPhi1(bool rdyLine) {
+        rdyLevel = rdyLine;
         nmiSignal.tick();
         irqDetected = !irqLevel;
 
@@ -77,21 +68,18 @@ public:
         emitTracePhi1(pre, false);
     }
 
-    void clockPhi2() {
-        if (currentStep.isRead && !bus().isReadOverridden()) {
-            fetched = bus().cpuReadData();
-        }
+    void clockPhi2(std::optional<uint8_t> dataBus, bool nmiLine, bool irqLine) {
+        if (dataBus) fetched = *dataBus;
 
-        bool currentNMILevel = bus().pollNMI();
-        if (!currentNMILevel && nmiLevel) {
+        if (!nmiLine && nmiLevel) {
             if (!nmiSignal.getTarget()) {
                 nmiSignal.set(true, 2);
             }
         }
-        nmiLevel = currentNMILevel;
-        irqLevel = bus().pollIRQ();
+        nmiLevel = nmiLine;
+        irqLevel = irqLine;
 
-        emitTracePhi2();
+        emitTracePhi2(dataBus.has_value());
         cycle++;
     }
 
@@ -145,8 +133,6 @@ private:
         STA, STX, STY, SAX,
         SHX, SHY, SHA, SHS
     };
-    static ICPUBus& bus() { return *NESBus::instance().cpuBus; }
-
     enum class AccessMode : uint8_t { READ, RMW, WRITE };
 
     MicroOp nextOp = nullptr;
@@ -445,13 +431,13 @@ private:
         tracer->writeCpu(body);
     }
 
-    void emitTracePhi2() {
-        if (tracer && tracer->cpu) [[unlikely]] writeTracePhi2();
+    void emitTracePhi2(bool dataLatched) {
+        if (tracer && tracer->cpu) [[unlikely]] writeTracePhi2(dataLatched);
     }
 
-    [[gnu::cold, gnu::noinline]] void writeTracePhi2() {
+    [[gnu::cold, gnu::noinline]] void writeTracePhi2(bool dataLatched) {
         std::string body;
-        if (currentStep.isRead && !bus().isReadOverridden())
+        if (dataLatched)
             body = std::format("PHI2 fetched={:02X}", fetched);
         else if (!currentStep.isRead)
             body = std::format("PHI2 wrote={:02X}", currentStep.writeData);

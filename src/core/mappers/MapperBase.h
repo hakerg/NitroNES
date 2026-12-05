@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <type_traits>
 #include "../AudioSettings.h"
 #include "../DelayedPin.h"
 
@@ -94,6 +95,7 @@ public:
     virtual void ppuAddress(uint16_t /*addr*/) {}
     virtual void ppuReadCycle(uint16_t /*addr*/) {}
     virtual void clockPpu() { a12LowQualified.tick(); }
+    virtual bool observesPpuBus() const { return false; }
 
     virtual void clock() {}
 
@@ -225,6 +227,10 @@ public:
     }
     Mirroring currentMirroring(Mirroring hardwired) const override {
         return Mapper::currentMirroring(*this, hardwired);
+    }
+    bool observesPpuBus() const override {
+        return !std::is_same_v<decltype(&T::ppuAddress), decltype(&Mapper::ppuAddress)>
+            || !std::is_same_v<decltype(&T::clockPpu), decltype(&Mapper::clockPpu)>;
     }
     std::unique_ptr<Mapper> clone() const override {
         return std::make_unique<MapperDispatch>(*this);

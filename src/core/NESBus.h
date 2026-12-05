@@ -4,7 +4,6 @@ class Cartridge;
 class PPU2C02;
 class APU;
 class IA2A03;
-class ICPUBus;
 class IDMA;
 struct AudioSettings;
 
@@ -19,7 +18,6 @@ public:
     PPU2C02* ppu = nullptr;
     APU* apu = nullptr;
     IA2A03* core = nullptr;
-    ICPUBus* cpuBus = nullptr;
     IDMA* dmaBus = nullptr;
     AudioSettings* audio = nullptr;
     bool useBackdropForBackground = false;
