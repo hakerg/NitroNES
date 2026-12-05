@@ -14,7 +14,7 @@ public:
         irqMode = false;
         irqEnable = false;
         irqEnableOnAck = false;
-        irqActive = false;
+        irqLine = false;
     }
     bool cpuMapRead(uint16_t a, uint32_t &mapped, uint8_t &) override {
         if (a < 0x8000)
@@ -45,12 +45,12 @@ public:
             irqMode = (data & 0x04) != 0;
             irqEnable = (data & 0x02) != 0;
             irqEnableOnAck = (data & 0x01) != 0;
-            irqActive = false;
+            irqLine = false;
             if (irqEnable)
                 counter = reload;
             break;
         case 0xD000:
-            irqActive = false;
+            irqLine = false;
             irqEnable = irqEnableOnAck;
             break;
         case 0xF000:
@@ -74,27 +74,24 @@ public:
             uint8_t lo = (uint8_t)(counter & 0xFF);
             if (lo == 0xFF) {
                 counter = (uint16_t)((counter & 0xFF00) | (reload & 0x00FF));
-                irqActive = true;
+                irqLine = true;
             } else {
                 counter = (uint16_t)((counter & 0xFF00) | ((lo + 1) & 0xFF));
             }
         } else {
             if (counter == 0xFFFF) {
                 counter = reload;
-                irqActive = true;
+                irqLine = true;
             } else {
                 counter++;
             }
         }
     }
-    bool irqState() const override { return irqActive; }
-    void irqClear() override { irqActive = false; }
 
 private:
     uint8_t prg = 0;
     uint16_t reload = 0, counter = 0;
-    bool irqMode = false, irqEnable = false, irqEnableOnAck = false,
-         irqActive = false;
+    bool irqMode = false, irqEnable = false, irqEnableOnAck = false;
 public:
     std::unique_ptr<Mapper> clone() const override { return std::make_unique<Mapper073>(*this); }
     const char* name() const override { return "VRC3"; }

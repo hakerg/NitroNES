@@ -16,7 +16,7 @@ public:
             c = 0;
         mirrorMode = Mirroring::VERTICAL;
         irqEnable = false;
-        irqActive = false;
+        irqLine = false;
         irqReload = 0;
         irqCounter = 0;
     }
@@ -56,11 +56,11 @@ public:
             break;
         case 0x9003:
             irqEnable = (data & 0x80) != 0;
-            irqActive = false;
+            irqLine = false;
             break;
         case 0x9004:
             irqCounter = irqReload;
-            irqActive = false;
+            irqLine = false;
             break;
         case 0x9005:
             irqReload = (uint16_t)((irqReload & 0x00FF) | (data << 8));
@@ -92,16 +92,14 @@ public:
         if (!irqEnable || irqCounter == 0)
             return;
         if (--irqCounter == 0)
-            irqActive = true;
+            irqLine = true;
     }
-    bool irqState() const override { return irqActive; }
-    void irqClear() override { irqActive = false; }
 
 private:
     std::array<uint8_t, 3> prg{};
     std::array<uint8_t, 8> chr{};
     Mirroring mirrorMode = Mirroring::VERTICAL;
-    bool irqEnable = false, irqActive = false;
+    bool irqEnable = false;
     uint16_t irqReload = 0, irqCounter = 0;
 public:
     std::unique_ptr<Mapper> clone() const override { return std::make_unique<Mapper065>(*this); }

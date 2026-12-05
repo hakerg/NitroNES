@@ -114,9 +114,8 @@ public:
     void reset() { pMapper->reset(); }
 
     bool irqState() const { return pMapper->irqState(); }
-    void irqClear()       { pMapper->irqClear(); }
     void ppuAddress(uint16_t addr) { if (mapperObservesPpuBus) pMapper->ppuAddress(addr); }
-    void clockPpu()                { if (mapperObservesPpuBus) pMapper->clockPpu(); }
+    void clockPpu()                { pMapper->clockPpu(); }
     void clock()          { pMapper->clock(); }
 
     float audioOutput() const { return pMapper->audioOutput(); }

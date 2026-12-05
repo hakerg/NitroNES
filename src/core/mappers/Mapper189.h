@@ -24,7 +24,7 @@ public:
         prgMode = false;
         chrInversion = false;
         mirrorMode = Mirroring::HORIZONTAL;
-        irqActive = false;
+        irqLine = false;
         irqEnable = false;
         irqReloadFlag = false;
         irqCounter = 0;
@@ -78,7 +78,7 @@ public:
         } else {
             if ((addr & 1) == 0) {
                 irqEnable = false;
-                irqActive = false;
+                irqLine = false;
             } else
                 irqEnable = true;
         }
@@ -101,8 +101,6 @@ public:
     void ppuAddress(uint16_t addr) override {
         if (a12RisingEdge(addr)) tickIrq();
     }
-    bool irqState() const override { return irqActive; }
-    void irqClear() override { irqActive = false; }
 
 private:
     void tickIrq() {
@@ -112,7 +110,7 @@ private:
         } else
             irqCounter--;
         if (irqCounter == 0 && irqEnable)
-            irqActive = true;
+            irqLine = true;
     }
 
     void updateChr() {
@@ -142,7 +140,7 @@ private:
     uint8_t targetReg = 0, prg32 = 0;
     bool prgMode = false, chrInversion = false;
     Mirroring mirrorMode = Mirroring::HORIZONTAL;
-    bool irqActive = false, irqEnable = false, irqReloadFlag = false;
+    bool irqEnable = false, irqReloadFlag = false;
     uint16_t irqCounter = 0, irqReload = 0;
 public:
     std::unique_ptr<Mapper> clone() const override { return std::make_unique<Mapper189>(*this); }

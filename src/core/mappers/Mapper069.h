@@ -16,7 +16,7 @@ public:
         irqCounter = 0;
         irqCounterEnabled = false;
         irqEnabled = false;
-        irqActive = false;
+        irqLine = false;
     }
 
     bool cpuMapRead(uint16_t addr, uint32_t &mapped, uint8_t &) override {
@@ -68,11 +68,9 @@ public:
             return;
         irqCounter--;
         if (irqCounter == 0xFFFF && irqEnabled)
-            irqActive = true;
+            irqLine = true;
     }
 
-    bool irqState() const override { return irqActive; }
-    void irqClear() override { irqActive = false; }
 
 private:
     void writeCommand(uint8_t data) {
@@ -99,7 +97,7 @@ private:
         case 13:
             irqEnabled = data & 0x01;
             irqCounterEnabled = data & 0x80;
-            irqActive = false;
+            irqLine = false;
             break;
         case 14:
             irqCounter = (irqCounter & 0xFF00) | data;
@@ -118,7 +116,6 @@ private:
     uint16_t irqCounter = 0;
     bool irqCounterEnabled = false;
     bool irqEnabled = false;
-    bool irqActive = false;
 public:
     std::unique_ptr<Mapper> clone() const override { return std::make_unique<Mapper069>(*this); }
     const char* name() const override { return "FME-7"; }

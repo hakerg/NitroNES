@@ -21,7 +21,7 @@ public:
         irqReload = 0;
         irqCounter = 0;
         irqEnable = false;
-        irqActive = false;
+        irqLine = false;
         irqReloadFlag = false;
         irqCpuMode = false;
         prescaler = 0;
@@ -84,7 +84,7 @@ public:
             break;
         case 0xE000:
             irqEnable = false;
-            irqActive = false;
+            irqLine = false;
             break;
         case 0xE001:
             irqEnable = true;
@@ -150,8 +150,6 @@ public:
             tickIrq();
         }
     }
-    bool irqState() const override { return irqActive; }
-    void irqClear() override { irqActive = false; }
 
 private:
     void tickIrq() {
@@ -163,7 +161,7 @@ private:
         } else {
             irqCounter--;
             if (irqCounter == 0 && irqEnable)
-                irqActive = true;
+                irqLine = true;
         }
     }
 
@@ -174,7 +172,7 @@ private:
 
     uint8_t irqReload = 0;
     uint16_t irqCounter = 0;
-    bool irqEnable = false, irqActive = false, irqReloadFlag = false,
+    bool irqEnable = false, irqReloadFlag = false,
          irqCpuMode = false;
     uint8_t prescaler = 0;
 public:

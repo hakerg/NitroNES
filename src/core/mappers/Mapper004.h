@@ -20,7 +20,7 @@ public:
         prgMode = false;
         chrInversion = false;
         mirrorMode = Mirroring::VERTICAL;
-        irqActive = false;
+        irqLine = false;
         irqEnable = false;
         irqReloadFlag = false;
         irqCounter = 0;
@@ -87,7 +87,7 @@ public:
             // $E000-$FFFF
             if ((addr & 1) == 0) {
                 irqEnable = false;
-                irqActive = false;
+                irqLine = false;
             } else {
                 irqEnable = true;
             }
@@ -135,17 +135,10 @@ public:
             fire = (irqCounter == 0);
         }
         if (fire && irqEnable) {
-            irqActive.set(true, 2);
+            irqLine.set(true, 2);
         }
     }
 
-    void clockPpu() override {
-        Mapper::clockPpu();
-        irqActive.tick();
-    }
-
-    bool irqState() const override { return irqActive.get(); }
-    void irqClear() override { irqActive = false; }
 
 protected:
     bool chrMapAddr(uint16_t addr, uint32_t &mapped) const {
@@ -219,7 +212,6 @@ protected:
     bool chrInversion = false;
     Mirroring mirrorMode = Mirroring::VERTICAL;
 
-    DelayedPin<bool> irqActive{false};
     bool irqEnable = false, irqReloadFlag = false;
     uint16_t irqCounter = 0, irqReload = 0;
     bool wramEnabled  = true;

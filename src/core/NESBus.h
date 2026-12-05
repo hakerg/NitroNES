@@ -4,7 +4,6 @@ class Cartridge;
 class PPU2C02;
 class APU;
 class IA2A03;
-class IDMA;
 struct AudioSettings;
 
 class NESBus {
@@ -18,7 +17,6 @@ public:
     PPU2C02* ppu = nullptr;
     APU* apu = nullptr;
     IA2A03* core = nullptr;
-    IDMA* dmaBus = nullptr;
     AudioSettings* audio = nullptr;
     bool useBackdropForBackground = false;
     bool preserveAspectRatio = true;

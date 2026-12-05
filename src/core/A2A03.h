@@ -17,7 +17,7 @@ public:
     virtual void    latchControllers()                           {}
 };
 
-class A2A03 : public IDMA {
+class A2A03 {
 public:
     bool isControllerStrobeActive() const { return controllerStrobe; }
 
@@ -40,7 +40,7 @@ public:
     void clockPhi1() {
         apu.clock(isAPUPutCycle);
         cpu.clockPhi1(dma.getRDYOut());
-        dma.clockPhi1(isAPUPutCycle);
+        dma.clockPhi1(*this, isAPUPutCycle);
         apu.emitTrace();
     }
 
@@ -50,7 +50,7 @@ public:
     }
 
     void clockPhi2() {
-        dma.clockPhi2();
+        dma.clockPhi2(*this);
         std::optional<uint8_t> dataBus;
         if (cpu.isRead() && !dma.overridesAddr()) dataBus = readData();
         const bool nmiLine = core().pollNMI();
@@ -84,29 +84,29 @@ public:
         return reinterpret_cast<const char*>(&controllerStrobe + 1) - reinterpret_cast<const char*>(&cpu);
     }
 
-    bool dmcReadyForFetch() override { return apu.dmcReadyForFetch(); }
-    bool dmcHasBytesRemaining() override { return apu.dmcHasBytesRemaining(); }
-    bool dmcDMAHaltOnPut()   override { return apu.dmcDMAHaltOnPut(); }
-    bool pollIsRead()        override {
+    bool dmcReadyForFetch() { return apu.dmcReadyForFetch(); }
+    bool dmcHasBytesRemaining() { return apu.dmcHasBytesRemaining(); }
+    bool dmcDMAHaltOnPut()   { return apu.dmcDMAHaltOnPut(); }
+    bool pollIsRead()        {
         // 2A07 (PAL): DMA halt uzyje sygnalu SYNC zamiast R/W - halt tylko
         // w cyklu pobrania opcode'u, co eliminuje konflikty DMA z odczytami
         // rejestrow ($4016/$4017/$2002/$2007).
         return cpu.isRead() && (region != NESStandard::PAL || cpu.isOpcodeFetchCycle());
     }
 
-    uint8_t dmaReadData() override {
+    uint8_t dmaReadData() {
         return readData();
     }
 
-    uint16_t getDMCSampleAddress() override { return apu.dmcSampleAddress(); }
+    uint16_t getDMCSampleAddress() { return apu.dmcSampleAddress(); }
 
-    void writeOAMData(uint8_t data) override {
+    void writeOAMData(uint8_t data) {
         busData = data;
         core().a2a03WriteData(0x2004, data);
     }
 
-    void loadDMCSample(uint8_t data) override { apu.loadDMCSample(data); }
-    uint16_t getAddr() { return dma.overridesAddr() ? dma.getAddr() : cpu.getAddr(); }
+    void loadDMCSample(uint8_t data) { apu.loadDMCSample(data); }
+    uint16_t getAddr() { return dma.overridesAddr() ? dma.getAddr(*this) : cpu.getAddr(); }
 
     uint8_t readData() {
         if (dma.overridesAddr()) return readDMA();
@@ -123,7 +123,7 @@ public:
     }
 
     uint8_t readDMA() {
-        const uint16_t dmaAddr  = dma.getAddr();
+        const uint16_t dmaAddr  = dma.getAddr(*this);
         const uint16_t coreAddr = cpu.getAddr();
         const bool regActive = (coreAddr >= 0x4000 && coreAddr <= 0x401F);
         const uint16_t reg = 0x4000 | (dmaAddr & 0x001F);

@@ -44,7 +44,7 @@ public:
         irqEnableOnAck = false;
         irqCounter = 0;
         irqPrescaler = 341;
-        irqActive = false;
+        irqLine = false;
         mirrorMode = Mirroring::HORIZONTAL;
         audio.reset();
     }
@@ -138,8 +138,6 @@ public:
             tickIrqCounter();
         }
     }
-    bool irqState() const override { return irqActive; }
-    void irqClear() override { irqActive = false; }
 
     float audioOutput() const override { return audio.output(); }
 
@@ -247,10 +245,10 @@ private:
                 irqCounter = irqLatch;
                 irqPrescaler = 341;
             }
-            irqActive = false;
+            irqLine = false;
             break;
         case 0xF002:
-            irqActive = false;
+            irqLine = false;
             irqEnable = irqEnableOnAck;
             break;
         default:
@@ -261,7 +259,7 @@ private:
     void tickIrqCounter() {
         if (irqCounter == 0xFF) {
             irqCounter = irqLatch;
-            irqActive = true;
+            irqLine = true;
         } else {
             irqCounter++;
         }
@@ -278,8 +276,7 @@ private:
     uint8_t irqLatch = 0;
     int16_t irqPrescaler = 341;
     uint8_t irqCounter = 0;
-    bool irqMode = false, irqEnable = false, irqEnableOnAck = false,
-         irqActive = false;
+    bool irqMode = false, irqEnable = false, irqEnableOnAck = false;
 
     // Audio (delegowane do samodzielnego modulu).
     VRC6Audio audio;

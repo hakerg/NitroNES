@@ -24,7 +24,7 @@ public:
         prg.fill(0);
         irqCounter = 0;
         irqEnable = false;
-        irqActive = false;
+        irqLine = false;
         irqReloadFlag = false;
     }
 
@@ -70,7 +70,7 @@ public:
             break;
         case 0x7002:
             irqEnable = false;
-            irqActive = false;
+            irqLine = false;
             break;
         case 0x7003:
             irqEnable = true;
@@ -93,8 +93,6 @@ public:
     void ppuAddress(uint16_t addr) override {
         if (a12RisingEdge(addr)) tickIrq();
     }
-    bool irqState() const override { return irqActive; }
-    void irqClear() override { irqActive = false; }
 
 private:
     void tickIrq() {
@@ -104,13 +102,13 @@ private:
         } else
             irqCounter--;
         if (irqCounter == 0 && irqEnable)
-            irqActive = true;
+            irqLine = true;
     }
 
     std::array<uint8_t, 4> chr{};
     std::array<uint8_t, 2> prg{};
     uint16_t irqCounter = 0;
-    bool irqEnable = false, irqActive = false, irqReloadFlag = false;
+    bool irqEnable = false, irqReloadFlag = false;
 public:
     std::unique_ptr<Mapper> clone() const override { return std::make_unique<Mapper091>(*this); }
     const char* name() const override { return "Street Fighter III / Super Mario & Sonic 2 pirate"; }

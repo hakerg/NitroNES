@@ -23,6 +23,7 @@ public:
         splitControl = splitScroll = splitBank = 0;
         irqTarget = irqCounter = 0;
         irqEnabled = irqPending = inFrame = false;
+        updateIrqLine();
         multiplierA = multiplierB = 0;
         lastPpuAddress = 0xFFFF;
         repeatedAddress = 0;
@@ -44,6 +45,7 @@ public:
         if (addr == 0x5204) {
             data = (irqPending ? 0x80 : 0) | (inFrame ? 0x40 : 0);
             irqPending = false;
+            updateIrqLine();
             return true;
         }
         if (addr == 0x5205 || addr == 0x5206) {
@@ -190,8 +192,6 @@ public:
         ppuReadThisCpuCycle = false;
     }
 
-    bool irqState() const override { return irqEnabled && irqPending; }
-    void irqClear() override { irqPending = false; }
     float audioOutput() const override { return audio.output(); }
     void setAudioSettings(AudioSettings& settings) override { audio.setSettings(settings); }
 
@@ -278,16 +278,20 @@ private:
         return splitControl & 0x40 ? tile >= boundary : tile < boundary;
     }
 
+    void updateIrqLine() { irqLine = irqEnabled && irqPending; }
+
     void detectScanline() {
         ppuAccessCount = 0;
         if (!inFrame) {
             inFrame = true;
             irqCounter = 0;
             irqPending = false;
+            updateIrqLine();
             return;
         }
         irqCounter++;
         if (irqCounter == irqTarget && irqTarget != 0) irqPending = true;
+        updateIrqLine();
     }
 
     void writeRegister(uint16_t addr, uint8_t data) {
@@ -312,7 +316,7 @@ private:
         case 0x5201: splitScroll = data; break;
         case 0x5202: splitBank = data; break;
         case 0x5203: irqTarget = data; break;
-        case 0x5204: irqEnabled = (data & 0x80) != 0; break;
+        case 0x5204: irqEnabled = (data & 0x80) != 0; updateIrqLine(); break;
         case 0x5205: multiplierA = data; break;
         case 0x5206: multiplierB = data; break;
         default:

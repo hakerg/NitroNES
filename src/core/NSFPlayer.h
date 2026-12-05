@@ -69,7 +69,6 @@ public:
         auto& bus = NESBus::instance();
         bus.apu = &a2a03.getAPU();
         bus.core = this;
-        bus.dmaBus = &a2a03;
         bus.audio = &audioSettings;
         bus.cart = nullptr;
         bus.ppu = nullptr;

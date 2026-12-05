@@ -28,7 +28,7 @@ public:
         mirrorMode = Mirroring::VERTICAL;
         irqCounter = 0;
         irqEnable = false;
-        irqActive = false;
+        irqLine = false;
         irqHighNext = true;
     }
 
@@ -65,7 +65,7 @@ public:
             break;
         case 0xD800:
             irqEnable = (data & 0x10) != 0;
-            irqActive = false;
+            irqLine = false;
             irqHighNext = true;
             break;
         case 0xE800:
@@ -107,22 +107,20 @@ public:
         if (!irqEnable)
             return;
         if (irqCounter == 0) {
-            irqActive = true;
+            irqLine = true;
             irqEnable = false;
             irqCounter = 0xFFFF;
         } else {
             irqCounter--;
         }
     }
-    bool irqState() const override { return irqActive; }
-    void irqClear() override { irqActive = false; }
 
 private:
     std::array<uint8_t, 4> chr{};
     uint8_t prg = 0;
     Mirroring mirrorMode = Mirroring::VERTICAL;
     uint16_t irqCounter = 0;
-    bool irqEnable = false, irqActive = false, irqHighNext = true;
+    bool irqEnable = false, irqHighNext = true;
 public:
     std::unique_ptr<Mapper> clone() const override { return std::make_unique<Mapper067>(*this); }
     const char* name() const override { return "Sunsoft-3 (Fantasy Zone 2 J)"; }

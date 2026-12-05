@@ -3,32 +3,19 @@
 #include <string>
 #include <format>
 #include "DelayedPin.h"
-#include "NESBus.h"
 #include "Tracer.h"
-
-class IDMA {
-public:
-    virtual ~IDMA() = default;
-    virtual bool dmcReadyForFetch() = 0;
-    virtual bool dmcHasBytesRemaining() = 0;
-    virtual bool dmcDMAHaltOnPut() = 0;
-    virtual bool pollIsRead() = 0;
-    virtual uint8_t dmaReadData() = 0;
-    virtual uint16_t getDMCSampleAddress() = 0;
-    virtual void writeOAMData(uint8_t data) = 0;
-    virtual void loadDMCSample(uint8_t data) = 0;
-};
 
 class DMA {
 public:
     void reset() { *this = DMA(); }
 
-    void clockPhi1(bool isPutCycle) {
+    template <class Bus>
+    void clockPhi1(Bus& bus, bool isPutCycle) {
         action = Action::None;
-        const bool cpuRead = idma().pollIsRead();
+        const bool cpuRead = bus.pollIsRead();
         const bool getCycle = !isPutCycle;
 
-        if (idma().dmcHasBytesRemaining()) {
+        if (bus.dmcHasBytesRemaining()) {
             hadBytesRecently.force(true);
         } else if (hadBytesRecently.getTarget()) {
             hadBytesRecently.set(false, 4);
@@ -36,9 +23,9 @@ public:
         hadBytesRecently.tick();
 
         if (dmcPhase == DMCPhase::Idle) {
-            if (hadBytesRecently.get() && idma().dmcReadyForFetch()) {
+            if (hadBytesRecently.get() && bus.dmcReadyForFetch()) {
                 dmcPhase = DMCPhase::Halt;
-                dmcHaltOnPut = idma().dmcDMAHaltOnPut();
+                dmcHaltOnPut = bus.dmcDMAHaltOnPut();
                 dmcHaltArmed = false;
                 dmcAbortPending = true;
             }
@@ -90,30 +77,32 @@ public:
         rdy = !halted;
     }
 
-    void clockPhi2() {
+    template <class Bus>
+    void clockPhi2(Bus& bus) {
         switch (action) {
             case Action::None:
                 break;
             case Action::DMCGet:
-                idma().loadDMCSample(idma().dmaReadData());
+                bus.loadDMCSample(bus.dmaReadData());
                 dmcPhase = DMCPhase::Idle;
                 break;
             case Action::OAMGet:
-                oamBuffer = idma().dmaReadData();
+                oamBuffer = bus.dmaReadData();
                 oamHasByte = true;
                 break;
             case Action::OAMPut:
-                idma().writeOAMData(oamBuffer);
+                bus.writeOAMData(oamBuffer);
                 oamHasByte = false;
                 if ((oamAddr & 0xFF) == 0xFF) oamPhase = OAMPhase::Idle;
                 else                          oamAddr++;
                 break;
         }
-        emitTrace();
+        emitTrace(bus);
     }
 
-    uint16_t getAddr() {
-        if (action == Action::DMCGet) return idma().getDMCSampleAddress();
+    template <class Bus>
+    uint16_t getAddr(Bus& bus) {
+        if (action == Action::DMCGet) return bus.getDMCSampleAddress();
         if (action == Action::OAMGet) return oamAddr;
         if (action == Action::OAMPut) return 0x2004;
         return 0;
@@ -134,11 +123,13 @@ private:
     enum class DMCPhase { Idle, Halt, Dummy, Read };
     enum class Action   { None, OAMGet, OAMPut, DMCGet };
 
-    void emitTrace() {
-        if (tracer && tracer->dma) [[unlikely]] writeTrace();
+    template <class Bus>
+    void emitTrace(Bus& bus) {
+        if (tracer && tracer->dma) [[unlikely]] writeTrace(bus);
     }
 
-    [[gnu::cold, gnu::noinline]] void writeTrace() {
+    template <class Bus>
+    [[gnu::cold, gnu::noinline]] void writeTrace(Bus& bus) {
         static const char* dmcPh[] = { "Idle", "Halt", "Dummy", "Read" };
         static const char* oamPh[] = { "Idle", "Halt", "Xfer" };
         static const char* acts[]  = { "None", "OAMGet", "OAMPut", "DMCGet" };
@@ -146,7 +137,7 @@ private:
                       oamPh[(int)oamPhase & 3],
                       dmcPh[(int)dmcPhase & 3],
                       acts[(int)action    & 3],
-                      (unsigned)getAddr(),
+                      (unsigned)getAddr(bus),
                       (int)hadBytesRecently.get());
         if (hadBytesRecently.isPending())
             buf += std::format("->{}({})",
@@ -154,7 +145,6 @@ private:
         tracer->appendDma(buf);
     }
 
-    static IDMA& idma() { return *NESBus::instance().dmaBus; }
     Tracer* tracer = nullptr;
     bool rdy = true;
 

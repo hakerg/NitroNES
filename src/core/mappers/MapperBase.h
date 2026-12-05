@@ -89,12 +89,14 @@ public:
     virtual Mirroring mirror() const { return Mirroring::HORIZONTAL; }
     virtual bool hasDynamicMirror() const { return false; }
 
-    virtual bool irqState() const { return false; }
-    virtual void irqClear() {}
+    bool irqState() const { return irqLine; }
 
     virtual void ppuAddress(uint16_t /*addr*/) {}
     virtual void ppuReadCycle(uint16_t /*addr*/) {}
-    virtual void clockPpu() { a12LowQualified.tick(); }
+    void clockPpu() {
+        a12LowQualified.tick();
+        irqLine.tick();
+    }
     virtual bool observesPpuBus() const { return false; }
 
     virtual void clock() {}
@@ -199,6 +201,7 @@ protected:
         a12LowQualified.set(true, 12);
     }
 
+    DelayedPin<bool> irqLine{false};
     uint16_t prgBanks;
     uint16_t chrBanks;
     uint16_t chrRam1kBanks = 8;
@@ -229,8 +232,7 @@ public:
         return Mapper::currentMirroring(*this, hardwired);
     }
     bool observesPpuBus() const override {
-        return !std::is_same_v<decltype(&T::ppuAddress), decltype(&Mapper::ppuAddress)>
-            || !std::is_same_v<decltype(&T::clockPpu), decltype(&Mapper::clockPpu)>;
+        return !std::is_same_v<decltype(&T::ppuAddress), decltype(&Mapper::ppuAddress)>;
     }
     std::unique_ptr<Mapper> clone() const override {
         return std::make_unique<MapperDispatch>(*this);

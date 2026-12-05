@@ -17,7 +17,6 @@ public:
         bus.ppu = &ppu;
         bus.apu = &a2a03.getAPU();
         bus.core = this;
-        bus.dmaBus = &a2a03;
         bus.audio = &audioSettings;
         a2a03.getCPU().A = 0; a2a03.getCPU().X = 0; a2a03.getCPU().Y = 0;
         a2a03.getCPU().S = 0x00;
