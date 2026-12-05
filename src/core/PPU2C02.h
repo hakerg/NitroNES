@@ -196,14 +196,13 @@ public:
         renderingActive = renderEnableDelay.tick(mask.renderBackground || mask.renderSprites);
         ppuBusRead = false;
         ppuBusAle = false;
-        const bool updatePpuDataBuffer = ppuDataRead.tick(ppuDataReadPending);
-        const uint16_t ppuDataAddr = ppuDataReadAddr.tick(ppuDataReadPendingAddr);
-        ppuDataReadPending = false;
-        const bool applyVramAddrWrite = vramAddrWrite.tick(vramAddrWritePending);
-        const uint16_t vramAddrWriteVal = vramAddrWriteValue.tick(tramAddr.reg);
+        const uint16_t ppuDataReadDelayed = ppuDataRead.tick(ppuDataReadRequest);
+        ppuDataReadRequest = 0;
+        const uint16_t vramAddrWriteDelayed =
+            vramAddrWrite.tick(vramAddrWritePending ? DELAYED_VALID | tramAddr.reg : 0);
         vramAddrWritePending = false;
-        if (applyVramAddrWrite) {
-            vramAddr.reg = vramAddrWriteVal;
+        if (vramAddrWriteDelayed) {
+            vramAddr.reg = vramAddrWriteDelayed & ~DELAYED_VALID;
             drivePpuAddress();
         }
         const bool visible = (scanline >= 0 && scanline <= 239);
@@ -269,7 +268,7 @@ public:
         if (scanline == nmiScanline && cycle == 0) nmiVbl = true;
         if (scanline == preRenderScanline && cycle == 0) nmiVbl = false;
 
-        if (updatePpuDataBuffer) {
+        if (ppuDataReadDelayed) {
             if (ppuBusRead)
                 ppuDataBuffer = ppuBusData;
             else if (ppuBusAle) {
@@ -278,13 +277,13 @@ public:
                 cart().ppuAddress(ppuBusAddr);
                 ppuDataBuffer = ppuRead(ppuBusAddr);
             } else
-                ppuDataBuffer = ppuRead(ppuDataAddr);
+                ppuDataBuffer = ppuRead(ppuDataReadDelayed & ~DELAYED_VALID);
             drivePpuAddress();
             incrementVramAddr();
             drivePpuAddress();
         }
 
-        renderPixel();
+        if (visible && cycle >= 1 && cycle <= NES::SCREEN_WIDTH) renderPixel();
 
         if (nmiLineLow()) nmiCycleLatch = true;
 
@@ -368,18 +367,16 @@ private:
     uint8_t  fineX         = 0;
     uint8_t  addressLatch  = 0;
     uint8_t  ppuDataBuffer = 0;
-    ShiftDelay<bool, 4> ppuDataRead{false};
-    ShiftDelay<uint16_t, 4> ppuDataReadAddr{0};
-    bool     ppuDataReadPending = false;
-    uint16_t ppuDataReadPendingAddr = 0;
+    static constexpr uint16_t DELAYED_VALID = 0x8000;
+    ShiftDelay<uint16_t, 4> ppuDataRead{0};
+    uint16_t ppuDataReadRequest = 0;
     uint8_t  ppuBusData = 0;
     bool     ppuBusRead = false;
     bool     ppuBusAle  = false;
     uint8_t  ppuAddressLow = 0;
     uint16_t ppuBusAddr = 0;
 
-    ShiftDelay<bool, 3>     vramAddrWrite{false};
-    ShiftDelay<uint16_t, 3> vramAddrWriteValue{0};
+    ShiftDelay<uint16_t, 3> vramAddrWrite{0};
     bool vramAddrWritePending = false;
 
     int16_t  scanline             = 0;
@@ -600,8 +597,7 @@ private:
             data = ppuDataBuffer;
             refreshOpenBus(0xFF, data);
         }
-        ppuDataReadPendingAddr = busAddr >= 0x3F00 ? busAddr & 0x2FFF : busAddr;
-        ppuDataReadPending = true;
+        ppuDataReadRequest = DELAYED_VALID | (busAddr >= 0x3F00 ? busAddr & 0x2FFF : busAddr);
         return data;
     }
 
@@ -856,7 +852,6 @@ private:
     void renderPixel() {
         const int x = cycle - 1;
         const int y = scanline;
-        if ((unsigned)x >= (unsigned)NES::SCREEN_WIDTH || (unsigned)y >= (unsigned)NES::SCREEN_HEIGHT) return;
 
         Pixel bg = sampleBackground();
         bool spriteZero = false, fgPriority = false;
@@ -893,7 +888,7 @@ private:
         auto emph = (uint8_t)((mask.enhanceBlue << 2)
             | (region != NESStandard::NTSC ? ((mask.enhanceRed << 1) | mask.enhanceGreen)
                                            : ((mask.enhanceGreen << 1) | mask.enhanceRed)));
-        buf[y * NES::SCREEN_WIDTH + x] = emphasisLUT()[emph][idx & 0x3F];
+        buf[y * NES::SCREEN_WIDTH + x] = EMPHASIS_LUT[emph][idx & 0x3F];
     }
 
     void advanceCycle() {
@@ -921,57 +916,53 @@ private:
         }
     }
 
-    static const std::array<uint32_t, 64>& palette() {
-        static constexpr std::array lut = {
-            0xFF6A6D6A, 0xFF001380, 0xFF1E008A, 0xFF39007A,
-            0xFF550056, 0xFF5A0018, 0xFF4F1000, 0xFF3D1C00,
-            0xFF253200, 0xFF003D00, 0xFF004000, 0xFF003924,
-            0xFF002E55, 0xFF000000, 0xFF000000, 0xFF000000,
-            0xFFB9BCB9, 0xFF1850C7, 0xFF4B30E3, 0xFF7322D6,
-            0xFF951FA9, 0xFF9D285C, 0xFF983700, 0xFF7F4C00,
-            0xFF5E6400, 0xFF227700, 0xFF027E02, 0xFF007645,
-            0xFF006E8A, 0xFF000000, 0xFF000000, 0xFF000000,
-            0xFFFFFFFF, 0xFF68A6FF, 0xFF8C9CFF, 0xFFB586FF,
-            0xFFD975FD, 0xFFE377B9, 0xFFE58D68, 0xFFD49D29,
-            0xFFB3AF0C, 0xFF7BC211, 0xFF55CA47, 0xFF46CB81,
-            0xFF47C1C5, 0xFF4A4D4A, 0xFF000000, 0xFF000000,
-            0xFFFFFFFF, 0xFFCCEAFF, 0xFFDDDEFF, 0xFFECDAFF,
-            0xFFF8D7FE, 0xFFFCD6F5, 0xFFFDDBCF, 0xFFF9E7B5,
-            0xFFF1F0AA, 0xFFDAFAA9, 0xFFC9FFBC, 0xFFC3FBD7,
-            0xFFC4F6F6, 0xFFBEC1BE, 0xFF000000, 0xFF000000,
-        };
-        return lut;
-    }
+    static constexpr std::array<uint32_t, 64> PALETTE = {
+        0xFF6A6D6A, 0xFF001380, 0xFF1E008A, 0xFF39007A,
+        0xFF550056, 0xFF5A0018, 0xFF4F1000, 0xFF3D1C00,
+        0xFF253200, 0xFF003D00, 0xFF004000, 0xFF003924,
+        0xFF002E55, 0xFF000000, 0xFF000000, 0xFF000000,
+        0xFFB9BCB9, 0xFF1850C7, 0xFF4B30E3, 0xFF7322D6,
+        0xFF951FA9, 0xFF9D285C, 0xFF983700, 0xFF7F4C00,
+        0xFF5E6400, 0xFF227700, 0xFF027E02, 0xFF007645,
+        0xFF006E8A, 0xFF000000, 0xFF000000, 0xFF000000,
+        0xFFFFFFFF, 0xFF68A6FF, 0xFF8C9CFF, 0xFFB586FF,
+        0xFFD975FD, 0xFFE377B9, 0xFFE58D68, 0xFFD49D29,
+        0xFFB3AF0C, 0xFF7BC211, 0xFF55CA47, 0xFF46CB81,
+        0xFF47C1C5, 0xFF4A4D4A, 0xFF000000, 0xFF000000,
+        0xFFFFFFFF, 0xFFCCEAFF, 0xFFDDDEFF, 0xFFECDAFF,
+        0xFFF8D7FE, 0xFFFCD6F5, 0xFFFDDBCF, 0xFFF9E7B5,
+        0xFFF1F0AA, 0xFFDAFAA9, 0xFFC9FFBC, 0xFFC3FBD7,
+        0xFFC4F6F6, 0xFFBEC1BE, 0xFF000000, 0xFF000000,
+    };
 
-    static const std::array<std::array<uint32_t, 64>, 8>& emphasisLUT() {
-        static const auto lut = []() {
-            std::array<std::array<uint32_t, 64>, 8> t{};
-            const auto& pal = palette();
-            for (int emph = 0; emph < 8; ++emph) {
-                const bool r = (emph & 1) != 0;
-                const bool g = (emph & 2) != 0;
-                const bool b = (emph & 4) != 0;
-                for (int i = 0; i < 64; ++i) {
-                    uint32_t argb = pal[i];
-                    if (r || g || b) {
-                        uint32_t cr = (argb >> 16) & 0xFF;
-                        uint32_t cg = (argb >>  8) & 0xFF;
-                        uint32_t cb =  argb         & 0xFF;
-                        if (g) cr = (cr * 3) >> 2;
-                        if (b) cr = (cr * 3) >> 2;
-                        if (r) cg = (cg * 3) >> 2;
-                        if (b) cg = (cg * 3) >> 2;
-                        if (r) cb = (cb * 3) >> 2;
-                        if (g) cb = (cb * 3) >> 2;
-                        argb = (argb & 0xFF000000u) | (cr << 16) | (cg << 8) | cb;
-                    }
-                    t[emph][i] = argb;
+    static const std::array<uint32_t, 64>& palette() { return PALETTE; }
+
+    static constexpr std::array<std::array<uint32_t, 64>, 8> EMPHASIS_LUT = [] {
+        std::array<std::array<uint32_t, 64>, 8> t{};
+        const auto& pal = PALETTE;
+        for (int emph = 0; emph < 8; ++emph) {
+            const bool r = (emph & 1) != 0;
+            const bool g = (emph & 2) != 0;
+            const bool b = (emph & 4) != 0;
+            for (int i = 0; i < 64; ++i) {
+                uint32_t argb = pal[i];
+                if (r || g || b) {
+                    uint32_t cr = (argb >> 16) & 0xFF;
+                    uint32_t cg = (argb >>  8) & 0xFF;
+                    uint32_t cb =  argb         & 0xFF;
+                    if (g) cr = (cr * 3) >> 2;
+                    if (b) cr = (cr * 3) >> 2;
+                    if (r) cg = (cg * 3) >> 2;
+                    if (b) cg = (cg * 3) >> 2;
+                    if (r) cb = (cb * 3) >> 2;
+                    if (g) cb = (cb * 3) >> 2;
+                    argb = (argb & 0xFF000000u) | (cr << 16) | (cg << 8) | cb;
                 }
+                t[emph][i] = argb;
             }
-            return t;
-        }();
-        return lut;
-    }
+        }
+        return t;
+    }();
 
     static uint8_t flipByte(uint8_t b) {
         b = (uint8_t)(((b & 0xF0) >> 4) | ((b & 0x0F) << 4));
@@ -1017,7 +1008,10 @@ private:
     }
 
     void emitTrace() {
-        if (!tracer || !tracer->ppu) return;
+        if (tracer && tracer->ppu) [[unlikely]] writeTrace();
+    }
+
+    [[gnu::cold, gnu::noinline]] void writeTrace() {
         auto str = std::format(
             "PPU[SL={:3d},CY={:3d}] {:<10s} V={:04X} T={:04X} fX={} W={} "
             "CTRL={:02X} MASK={:02X} STAT={:02X} OAMA={:02X} SPR={} NMI={}{} "

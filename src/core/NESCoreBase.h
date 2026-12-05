@@ -42,6 +42,7 @@ public:
 
     void tickFrame() {
         if (paused) return;
+        updateCycleDuration();
         int frames = getCompletedFramesCount();
         do { clockOneCycle(); } while (getCompletedFramesCount() == frames);
         onFrameCompleted();
@@ -54,6 +55,7 @@ public:
     template <typename ConditionFunc>
     void tickWhile(ConditionFunc condition) {
         if (paused) return;
+        updateCycleDuration();
         int prevFrames = getCompletedFramesCount();
         while (condition()) {
             clockOneCycle();
@@ -100,9 +102,14 @@ protected:
     }
 
     void pushAudioOutput(float external) {
-        pushAudioSample(a2a03.getAPU().getOutputSample() + external,
-                        1.0 / (getCPUClockRate() * std::abs(speed)));
+        pushAudioSample(a2a03.getAPU().getOutputSample() + external, cycleDuration);
     }
+
+    void updateCycleDuration() {
+        cycleDuration = 1.0 / (getCPUClockRate() * std::abs(speed));
+    }
+
+    double cycleDuration = 1.0 / NES::CPU_CLOCK_NTSC;
 
     A2A03 a2a03;
     std::array<uint8_t, 2048> cpuRam{};

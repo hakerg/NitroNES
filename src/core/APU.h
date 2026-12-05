@@ -520,7 +520,10 @@ public:
     void setTracer(Tracer* t) { tracer = t; }
 
     void emitTrace() {
-        if (!tracer || !tracer->apu) return;
+        if (tracer && tracer->apu) [[unlikely]] writeTrace();
+    }
+
+    [[gnu::cold, gnu::noinline]] void writeTrace() {
         auto buf = std::format(
             "APU:DMC bytes={} buf={} halt={} addr={:04X} shift={:02X} bits={} tmr={} sil={} irq={}",
             (unsigned)dmc.bytesRemaining,

@@ -135,7 +135,10 @@ private:
     enum class Action   { None, OAMGet, OAMPut, DMCGet };
 
     void emitTrace() {
-        if (!tracer || !tracer->dma) return;
+        if (tracer && tracer->dma) [[unlikely]] writeTrace();
+    }
+
+    [[gnu::cold, gnu::noinline]] void writeTrace() {
         static const char* dmcPh[] = { "Idle", "Halt", "Dummy", "Read" };
         static const char* oamPh[] = { "Idle", "Halt", "Xfer" };
         static const char* acts[]  = { "None", "OAMGet", "OAMPut", "DMCGet" };

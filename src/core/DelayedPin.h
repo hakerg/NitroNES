@@ -1,5 +1,6 @@
 #pragma once
-#include <array>
+#include <cstdint>
+#include <type_traits>
 
 template <typename T>
 class DelayedPin {
@@ -19,22 +20,10 @@ public:
     // Posuwa czas (timer) do przodu. Zwraca `true` DOKŁADNIE w momencie, gdy licznik
     // osiągnie 0 i nowa wartość zastąpi starą.
     bool tick() {
-        if (countdown > 0) {
-            countdown--;
-            if (countdown == 0) {
-                current = target;
-                countdown = -1;
-                return true;
-            }
-        } else if (countdown == 0) {
-            current = target;
-            countdown = -1;
-            return true;
-        } else {
-            // Gdy nie oczekujemy na opóźnienie, śledzimy target by zachować spójność
-            current = target;
-        }
-        return false;
+        if (countdown <= 0 || --countdown > 0) return false;
+        current = target;
+        countdown = -1;
+        return true;
     }
 
     // Natychmiastowo nadpisuje stan, resetując jakiekolwiek opóźnienia
@@ -73,20 +62,26 @@ private:
 // znana w czasie kompilacji — brak alokacji, brak osobnego licznika do pomylenia.
 template <typename T, int N>
 class ShiftDelay {
+    static constexpr int W = std::is_same_v<T, bool> ? 1 : int(sizeof(T) * 8);
+    static_assert(N * W <= 64);
+    static constexpr uint64_t VALUE_MASK = (uint64_t(1) << W) - 1;
+    static constexpr uint64_t MASK = N * W == 64 ? ~uint64_t(0) : (uint64_t(1) << (N * W)) - 1;
+
 public:
-    explicit ShiftDelay(T initial = T{}) { buf.fill(initial); }
+    explicit ShiftDelay(T initial = T{}) { force(initial); }
 
     // Wsuwa `value` na bieżący takt, zwraca wartość sprzed dokładnie N taktów.
     T tick(T value) {
-        T out = buf[head];
-        buf[head] = value;
-        head = (head + 1) % N;
+        const T out = T((bits >> ((N - 1) * W)) & VALUE_MASK);
+        bits = ((bits << W) | (uint64_t(value) & VALUE_MASK)) & MASK;
         return out;
     }
 
-    void force(T val) { buf.fill(val); }
+    void force(T val) {
+        bits = 0;
+        for (int i = 0; i < N; ++i) bits = (bits << W) | (uint64_t(val) & VALUE_MASK);
+    }
 
 private:
-    std::array<T, N> buf{};
-    int head = 0;
+    uint64_t bits = 0;
 };

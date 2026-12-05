@@ -45,7 +45,8 @@ private:
 namespace mapper_registry_detail {
 template <typename T>
 std::unique_ptr<Mapper> makeMapper(uint16_t prg, uint8_t chr) {
-    return std::unique_ptr<Mapper>(new T(prg, chr));
+    static_assert(sizeof(MapperDispatch<T>) == sizeof(T));
+    return std::unique_ptr<Mapper>(new MapperDispatch<T>(prg, chr));
 }
 
 struct AutoRegister {

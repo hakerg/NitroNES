@@ -422,7 +422,10 @@ private:
     }
 
     void emitTracePhi1(const RegSnap& pre, bool stalled) {
-        if (!tracer || !tracer->cpu) return;
+        if (tracer && tracer->cpu) [[unlikely]] writeTracePhi1(pre, stalled);
+    }
+
+    [[gnu::cold, gnu::noinline]] void writeTracePhi1(const RegSnap& pre, bool stalled) {
         const uint16_t a = currentStep.busAddr;
         const std::string sym = tracer->symbolExact(a);
         std::string addrField;
@@ -443,7 +446,10 @@ private:
     }
 
     void emitTracePhi2() {
-        if (!tracer || !tracer->cpu) return;
+        if (tracer && tracer->cpu) [[unlikely]] writeTracePhi2();
+    }
+
+    [[gnu::cold, gnu::noinline]] void writeTracePhi2() {
         std::string body;
         if (currentStep.isRead && !bus().isReadOverridden())
             body = std::format("PHI2 fetched={:02X}", fetched);

@@ -100,10 +100,7 @@ public:
         pMapper->setAudioSettings(audioSettings);
     }
 
-    Mirroring getMirroring() const {
-        if (pMapper->hasDynamicMirror()) return pMapper->mirror();
-        return hwMirror;
-    }
+    Mirroring getMirroring() const { return pMapper->currentMirroring(hwMirror); }
 
     uint16_t getMapperID() const { return mapperID; }
     const Mapper& getMapper() const { return *pMapper; }
@@ -124,62 +121,14 @@ public:
     float audioOutput() const { return pMapper->audioOutput(); }
 
     uint8_t cpuRead(uint16_t addr, uint8_t openBusFallback = 0x00) {
-        uint32_t mapped = 0;
-        uint8_t data = openBusFallback;
-
-        if (pMapper->cpuReadDirect(addr, data)) return data;
-
-        if (pMapper->hasPrgRam() && addr >= 0x6000 && addr <= 0x7FFF) {
-            return vPRGRAM[addr & 0x1FFF];
-        }
-
-        if (pMapper->cpuMapRead(addr, mapped, data)) {
-            if (mapped < prgRomSize) return vPRGMemory[mapped];
-            return data;
-        }
-        return openBusFallback;
+        return pMapper->readCpu(memory(), addr, openBusFallback);
     }
 
-    void cpuWrite(uint16_t addr, uint8_t data) {
-        uint32_t mapped = 0;
+    void cpuWrite(uint16_t addr, uint8_t data) { pMapper->writeCpu(memory(), addr, data); }
 
-        if (pMapper->cpuWriteDirect(addr, data)) return;
+    bool ppuRead(uint16_t addr, uint8_t& data) { return pMapper->readPpu(memory(), addr, data); }
 
-        if (pMapper->hasPrgRam() && addr >= 0x6000 && addr <= 0x7FFF) {
-            vPRGRAM[addr & 0x1FFF] = data;
-            return;
-        }
-
-        if (pMapper->hasBusConflicts() && addr >= 0x8000) {
-            uint32_t romOff = 0;
-            uint8_t dummy = 0;
-            if (pMapper->cpuMapRead(addr, romOff, dummy) && romOff < prgRomSize) {
-                data &= vPRGMemory[romOff];
-            }
-        }
-        pMapper->cpuMapWrite(addr, mapped, data);
-    }
-
-    bool ppuRead(uint16_t addr, uint8_t& data) {
-        uint32_t mapped = 0;
-        pMapper->ppuReadCycle(addr);
-        if (pMapper->ppuReadDirect(addr, data)) return true;
-        if (pMapper->ppuMapRead(addr, mapped)) {
-            if (mapped < chrRomSize) data = vCHRMemory[mapped];
-            return true;
-        }
-        return false;
-    }
-
-    bool ppuWrite(uint16_t addr, uint8_t data) {
-        uint32_t mapped = 0;
-        if (pMapper->ppuWriteDirect(addr, data)) return true;
-        if (pMapper->ppuMapWrite(addr, mapped)) {
-            if (mapped < chrRomSize) vCHRMemory[mapped] = data;
-            return true;
-        }
-        return false;
-    }
+    bool ppuWrite(uint16_t addr, uint8_t data) { return pMapper->writePpu(memory(), addr, data); }
 
     size_t saveSize() const {
         size_t s = prgRamSize;
@@ -222,6 +171,10 @@ public:
     }
 
 private:
+    CartMemory memory() {
+        return { vPRGMemory.data(), prgRomSize, vCHRMemory.data(), chrRomSize, vPRGRAM.data() };
+    }
+
     uint8_t mapperID = 0;
     uint16_t prgBanks = 0;
     uint16_t chrBanks = 0;
