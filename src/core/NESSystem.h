@@ -137,19 +137,7 @@ protected:
         ppu.setRegion(system);
     }
 
-    void clockOneCycle() override {
-        ppu.clock();
-        ppu.clock();
-        cart.clock();
-        a2a03.clockPhi1();
-        a2a03.clockPhi2Write();
-        ppu.clock();
-        if (system == NESStandard::PAL && a2a03.getCPU().getCycle() % 5 == 0)
-            ppu.clock();
-        a2a03.clockPhi2();
-
-        pushAudioOutput(cart.audioOutput());
-    }
+    void clockOneCycle() override;
 
     uint8_t readMemory(uint16_t addr) override {
         uint8_t data = a2a03.getBusData();

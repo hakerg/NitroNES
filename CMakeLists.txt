@@ -32,11 +32,52 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(imgui)
 
 # ------------------------------------
+# Rdzen emulatora - osobna jednostka kompilacji optymalizowana profilem (PGO)
+# z treningu nes_bench. Obiekty rdzenia sa pierwsze na liscie linkowania,
+# zeby linker wybral ich (profilowane) kopie funkcji inline.
 # ------------------------------------
+option(NITRO_PGO "Optymalizuj rdzen profilem z treningu nes_bench" ON)
+
+add_library(nitro_core OBJECT src/core/NESSystem.cpp)
+set_property(TARGET nitro_core PROPERTY CXX_STANDARD 23)
+set_property(TARGET nitro_core PROPERTY CXX_STANDARD_REQUIRED ON)
+target_include_directories(nitro_core PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_options(nitro_core PRIVATE -g)
+
+if (NITRO_PGO AND NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
+    set(NITRO_PGO_DIR ${CMAKE_BINARY_DIR}/pgo)
+
+    add_library(nitro_core_pgo_gen OBJECT src/core/NESSystem.cpp)
+    set_property(TARGET nitro_core_pgo_gen PROPERTY CXX_STANDARD 23)
+    target_include_directories(nitro_core_pgo_gen PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_compile_options(nitro_core_pgo_gen PRIVATE -fprofile-generate=${NITRO_PGO_DIR})
+
+    add_executable(nes_bench_pgo_gen $<TARGET_OBJECTS:nitro_core_pgo_gen> test/nes_bench_main.cpp)
+    set_property(TARGET nes_bench_pgo_gen PROPERTY CXX_STANDARD 23)
+    target_include_directories(nes_bench_pgo_gen PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_options(nes_bench_pgo_gen PRIVATE -fprofile-generate -static-libgcc -static-libstdc++ -static)
+
+    add_custom_command(
+        OUTPUT ${NITRO_PGO_DIR}.stamp
+        COMMAND ${CMAKE_COMMAND}
+            -DTRAINER=$<TARGET_FILE:nes_bench_pgo_gen>
+            -DPROFILE_DIR=${NITRO_PGO_DIR}
+            -DTRAINED_OBJECT_DIR=nitro_core_pgo_gen.dir
+            -DPROFILED_OBJECT_DIR=nitro_core.dir
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/pgo_train.cmake
+        COMMAND ${CMAKE_COMMAND} -E touch ${NITRO_PGO_DIR}.stamp
+        DEPENDS nes_bench_pgo_gen ${CMAKE_CURRENT_SOURCE_DIR}/cmake/pgo_train.cmake
+        COMMENT "PGO: trening rdzenia na nes_bench"
+        VERBATIM)
+    add_custom_target(nitro_core_profile DEPENDS ${NITRO_PGO_DIR}.stamp)
+    add_dependencies(nitro_core nitro_core_profile)
+    target_compile_options(nitro_core PRIVATE
+        -fprofile-use=${NITRO_PGO_DIR} -fprofile-partial-training -Wno-missing-profile)
+endif()
 
 # Dodaj główne źródło pliku wykonywalnego
 add_library(NitroNESResources OBJECT resources.rc)
-add_executable(NitroNES WIN32 "src/NitroNES.cpp" $<TARGET_OBJECTS:NitroNESResources>)
+add_executable(NitroNES WIN32 $<TARGET_OBJECTS:nitro_core> "src/NitroNES.cpp" $<TARGET_OBJECTS:NitroNESResources>)
 set_property(TARGET NitroNES PROPERTY OUTPUT_NAME "NitroNES")
 
 # Ustawienie standardu C++23
@@ -63,18 +104,18 @@ target_include_directories(NitroNES PRIVATE
 
 # Połącz z SDL3 statycznie
 target_link_libraries(NitroNES PRIVATE SDL3::SDL3-static)
-target_link_options(NitroNES PRIVATE -static-libgcc -static-libstdc++ -static)
+target_link_options(NitroNES PRIVATE -static-libgcc -static-libstdc++ -static $<$<CONFIG:Release>:-Wl,--strip-debug>)
 
 # ------------------------------------
 # Testy automatyczne
 # ------------------------------------
-add_executable(nes_test test/nes_test_main.cpp)
+add_executable(nes_test $<TARGET_OBJECTS:nitro_core> test/nes_test_main.cpp)
 set_property(TARGET nes_test PROPERTY CXX_STANDARD 23)
 set_property(TARGET nes_test PROPERTY CXX_STANDARD_REQUIRED ON)
 target_include_directories(nes_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_options(nes_test PRIVATE -static-libgcc -static-libstdc++ -static)
 
-add_executable(accuracy_coin test/accuracy_coin_main.cpp)
+add_executable(accuracy_coin $<TARGET_OBJECTS:nitro_core> test/accuracy_coin_main.cpp)
 set_property(TARGET accuracy_coin PROPERTY CXX_STANDARD 23)
 set_property(TARGET accuracy_coin PROPERTY CXX_STANDARD_REQUIRED ON)
 target_include_directories(accuracy_coin PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
@@ -83,7 +124,7 @@ target_link_options(accuracy_coin PRIVATE -static-libgcc -static-libstdc++ -stat
 # ------------------------------------
 # Narzedzia wydajnosciowe
 # ------------------------------------
-add_executable(nes_bench test/nes_bench_main.cpp)
+add_executable(nes_bench $<TARGET_OBJECTS:nitro_core> test/nes_bench_main.cpp)
 set_property(TARGET nes_bench PROPERTY CXX_STANDARD 23)
 set_property(TARGET nes_bench PROPERTY CXX_STANDARD_REQUIRED ON)
 target_include_directories(nes_bench PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

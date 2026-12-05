@@ -3,6 +3,7 @@
 #include "DelayedPin.h"
 #include "NESBus.h"
 #include "Tracer.h"
+#include <array>
 #include <cstdint>
 #include <format>
 
@@ -23,20 +24,17 @@ static constexpr uint8_t TRIANGLE_TABLE[32] = {
      0,  1,  2,  3,  4,  5,  6,  7,  8,  9, 10, 11, 12, 13, 14, 15
 };
 
-static float PULSE_MIXER_TABLE[31];
-static float TND_MIXER_TABLE[203];
+static constexpr auto PULSE_MIXER_TABLE = [] {
+    std::array<float, 31> t{};
+    for (int i = 1; i < 31; i++) t[i] = 95.52f / (8128.0f / i + 100.0f);
+    return t;
+}();
 
-static bool mixerTablesInitialized = false;
-static void initMixerTables() {
-    if (mixerTablesInitialized) return;
-    PULSE_MIXER_TABLE[0] = 0.0f;
-    for (int i = 1; i < 31; i++)
-        PULSE_MIXER_TABLE[i] = 95.52f / (8128.0f / i + 100.0f);
-    TND_MIXER_TABLE[0] = 0.0f;
-    for (int i = 1; i < 203; i++)
-        TND_MIXER_TABLE[i] = 163.67f / (24329.0f / i + 100.0f);
-    mixerTablesInitialized = true;
-}
+static constexpr auto TND_MIXER_TABLE = [] {
+    std::array<float, 203> t{};
+    for (int i = 1; i < 203; i++) t[i] = 163.67f / (24329.0f / i + 100.0f);
+    return t;
+}();
 
 template <bool IsPulse1>
 struct PulseChannel {
@@ -470,10 +468,6 @@ static constexpr uint32_t FRAME_COUNTER_STEPS_PAL[5] = {
 
 class APU {
 public:
-    APU() {
-        initMixerTables();
-    }
-
     void reset() {
         pulse1.enabled  = false;  pulse1.lengthCounter  = 0; pulse1.skipNextLengthClock = false;
         pulse2.enabled  = false;  pulse2.lengthCounter  = 0; pulse2.skipNextLengthClock = false;
