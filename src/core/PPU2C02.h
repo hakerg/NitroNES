@@ -228,7 +228,6 @@ public:
             if (prerender && cycle == 0) {
                 status.spriteZeroHit  = 0;
                 status.spriteOverflow = 0;
-                spriteOverflowCycle   = -1;
                 for (auto& p : spritePattern) p = {};
             }
             if (prerender && cycle == 1) {
@@ -239,7 +238,6 @@ public:
 
             if (cycle == 256) incrementScrollY();
             if (renderingEnabled() && cycle >= 257 && cycle <= 320) oamAddr = 0;
-            if (visible && cycle == 257 && renderingEnabled()) evaluateSprites();
             spriteFetchPhase();
             if (cycle == 257) {
                 if (renderingEnabled()) loadBackgroundShifters();
@@ -255,12 +253,8 @@ public:
                 bgNextTileId = finishBusRead(0x2000 | (vramAddr.reg & 0x0FFF));
             if (prerender && cycle >= 280 && cycle < 305) transferAddressY();
 
-            if (visible && cycle == 64)
-                spriteOverflowCycle = renderingEnabled() ? computeSpriteOverflowCycle() : -1;
             if (renderingEnabled() && (visible || (prerender && (cycle == 0 || cycle >= 257))))
                 clockOAMClearAndEvaluation();
-            if (visible && spriteOverflowCycle >= 65 && cycle == spriteOverflowCycle)
-                status.spriteOverflow = 1;
 
             if (cycle == 339 && !renderingEnabled())
                 for (int i = 0; i < 8 && i < spriteCount; i++) spriteX[i] = 0;
@@ -424,7 +418,6 @@ private:
     uint8_t  oamDataBuffer = 0;
     uint8_t  oamSecondary[32]{};
     uint8_t  oamSecondaryAddr = 0;
-    uint8_t  oamEvalStartAddr = 0;
     uint8_t  evalCopying = 0;
     uint8_t  ovBugCounter = 0;
     bool     oamAddrOverflow = false;
@@ -437,7 +430,7 @@ private:
     uint8_t  spriteCount = 0;
     ShiftPair<uint8_t> spritePattern[8]{};
     bool     spriteZeroHitPossible = false;
-    int16_t  spriteOverflowCycle   = -1;
+    bool     spriteZeroNextScanline = false;
 
     std::array<uint8_t, 32>          palScreen{};
     std::array<uint32_t, 256 * 240>  buf;
@@ -504,32 +497,43 @@ private:
         return data;
     }
 
+    void resetOamSecondaryAddr() {
+        oamSecondaryAddr = 0;
+        secOamOverflow = false;
+    }
+
+    void incrementOamSecondaryAddr() {
+        if (secOamOverflow) return;
+        oamSecondaryAddr = (oamSecondaryAddr + 1) & 0x1F;
+        secOamOverflow = oamSecondaryAddr == 0;
+    }
+
     void clockOAMClearAndEvaluation() {
         if (cycle == 0 || cycle >= 321) {
-            if (cycle == 321) oamSecondaryAddr = (oamSecondaryAddr + 1) & 0x1F;
-            oamDataBuffer = oamSecondary[oamSecondaryAddr & 0x1F];
+            if (cycle == 321) incrementOamSecondaryAddr();
+            oamDataBuffer = oamSecondary[oamSecondaryAddr];
             return;
         }
         if (cycle <= 64) {
-            if (cycle == 1) oamSecondaryAddr = 0;
+            if (cycle == 1) resetOamSecondaryAddr();
             if (cycle & 1) {
                 oamDataBuffer = 0xFF;
             } else {
-                oamSecondary[oamSecondaryAddr & 0x1F] = oamDataBuffer;
-                oamSecondaryAddr = (oamSecondaryAddr + 1) & 0x1F;
+                oamSecondary[oamSecondaryAddr] = oamDataBuffer;
+                incrementOamSecondaryAddr();
             }
             return;
         }
         if (cycle > 256) {
-            if (cycle == 257) oamSecondaryAddr = 0;
-            else if (((cycle - 257) & 7) <= 3) oamSecondaryAddr = (oamSecondaryAddr + 1) & 0x1F;
-            oamDataBuffer = oamSecondary[oamSecondaryAddr & 0x1F];
+            if (cycle == 257) resetOamSecondaryAddr();
+            else if (((cycle - 257) & 7) <= 3) incrementOamSecondaryAddr();
+            if (cycle <= 320) spriteZeroHitPossible = spriteZeroNextScanline;
+            oamDataBuffer = oamSecondary[oamSecondaryAddr];
             return;
         }
         if (cycle == 65) {
-            oamEvalStartAddr = oamAddr;
-            oamSecondaryAddr = 0;
-            oamAddrOverflow = secOamOverflow = spriteInRangeEval = false;
+            resetOamSecondaryAddr();
+            oamAddrOverflow = spriteInRangeEval = false;
             ovBugCounter = 0;
             evalCopying = 0;
         }
@@ -540,25 +544,23 @@ private:
         }
         const uint8_t orig = oamDataBuffer;
         if (!oamAddrOverflow && !secOamOverflow)
-            oamSecondary[oamSecondaryAddr & 0x1F] = oamDataBuffer;
+            oamSecondary[oamSecondaryAddr] = oamDataBuffer;
         else
-            oamDataBuffer = oamSecondary[oamSecondaryAddr & 0x1F];
+            oamDataBuffer = oamSecondary[oamSecondaryAddr];
+        const bool inRange = spriteInRange(orig);
+        if (cycle == 66) spriteZeroNextScanline = inRange;
         if (evalCopying > 0) {
             evalCopying--;
-            oamAddr++;
-            oamSecondaryAddr = (oamSecondaryAddr + 1) & 0x1F;
-            if (oamSecondaryAddr == 0) secOamOverflow = true;
+            oamAddr = (evalCopying == 0 && !inRange) ? (oamAddr + 1) & 0xFC : oamAddr + 1;
+            incrementOamSecondaryAddr();
             if (oamAddr == 0) oamAddrOverflow = true;
             return;
         }
-        const int row = scanline - orig;
-        const bool inRange = row >= 0 && row < (ctrl.spriteSize ? 16 : 8);
         if (!secOamOverflow) {
             if (inRange && !oamAddrOverflow) {
                 evalCopying = 3;
                 oamAddr++;
-                oamSecondaryAddr = (oamSecondaryAddr + 1) & 0x1F;
-                if (oamSecondaryAddr == 0) secOamOverflow = true;
+                incrementOamSecondaryAddr();
                 if (oamAddr == 0) oamAddrOverflow = true;
             } else {
                 oamAddr = (oamAddr + 4) & 0xFC;
@@ -572,6 +574,7 @@ private:
         }
         if (inRange || spriteInRangeEval) {
             spriteInRangeEval = true;
+            status.spriteOverflow = 1;
             const uint8_t l = (oamAddr & 3) + 1;
             oamAddr = (l == 4) ? ((oamAddr + 4) & 0xFC) : ((oamAddr & 0xFC) | l);
             if (ovBugCounter == 0)
@@ -755,45 +758,9 @@ private:
         }
     }
 
-    int16_t computeSpriteOverflowCycle() const {
-        const int spriteH = ctrl.spriteSize ? 16 : 8;
-        int dot = 65, count = 0, m = 0;
-        for (int n = 0; n < 64; n++) {
-            if (dot > 256) break;
-            if (count < 8) {
-                if (int16_t diff = (int16_t)scanline - (int16_t)OAM[n * 4];
-                    diff >= 0 && diff < spriteH) { count++; dot += 8; }
-                else dot += 2;
-            } else {
-                if (int16_t diff = (int16_t)scanline - (int16_t)OAM[n * 4 + m];
-                    diff >= 0 && diff < spriteH) return (int16_t)(dot + 1);
-                m = (m + 1) & 3;
-                dot += 2;
-            }
-        }
-        return -1;
-    }
-
-    void evaluateSprites() {
-        std::memset(spriteScanline, 0xFF, sizeof(spriteScanline));
-        spriteCount = 0;
-        spriteZeroHitPossible = false;
-
-        const int spriteH = ctrl.spriteSize ? 16 : 8;
-        uint8_t addr = oamEvalStartAddr;
-        for (int n = 0; n < 64; ++n, addr += 4) {
-            if (int16_t diff = scanline - (int16_t)OAM[addr];
-                diff < 0 || diff >= spriteH) continue;
-            if (spriteCount < 8) {
-                if (n == 0) spriteZeroHitPossible = true;
-                for (int k = 0; k < 4; k++) {
-                    uint8_t b = OAM[(uint8_t)(addr + k)];
-                    if (((addr + k) & 0x03) == 0x02) b &= 0xE3;
-                    spriteScanline[spriteCount * 4 + k] = b;
-                }
-                spriteCount++;
-            }
-        }
+    bool spriteInRange(uint8_t y) const {
+        const int row = scanline - y;
+        return row >= 0 && row < (ctrl.spriteSize ? 16 : 8);
     }
 
     uint16_t spritePatternAddress(uint8_t tile, uint8_t attr, int row) const {
@@ -817,6 +784,7 @@ private:
         const int phase     = (cycle - 257) & 7;
         const uint16_t nametableAddr = 0x2000 | (vramAddr.reg & 0x0FFF);
 
+        if (phase >= 1 && phase <= 4) spriteScanline[spriteIdx * 4 + phase - 1] = oamSecondary[oamSecondaryAddr];
         if (phase == 0 || phase == 2) {
             beginBusRead(nametableAddr);
             return;
@@ -828,9 +796,13 @@ private:
 
         const uint8_t y = spriteScanline[spriteIdx * 4];
         const uint8_t row = static_cast<uint8_t>(scanline) - y;
-        const bool active = spriteIdx < spriteCount
-            && (visible || (scanline == preRenderScanline && row < (ctrl.spriteSize ? 16 : 8)));
-        if (phase != 4 && phase != 5 && phase != 6 && phase != 7) return;
+        const bool active = visible
+            ? spriteInRange(y)
+            : spriteIdx < spriteCount && row < (ctrl.spriteSize ? 16 : 8);
+        if (visible && phase == 4) {
+            if (spriteIdx == 0) spriteCount = 0;
+            if (active) spriteCount = spriteIdx + 1;
+        }
 
         const uint8_t tile = active ? spriteScanline[spriteIdx * 4 + 1] : 0xFF;
         const uint8_t attr = active ? spriteScanline[spriteIdx * 4 + 2] : 0xFF;
@@ -841,11 +813,9 @@ private:
         }
 
         const uint8_t data = finishBusRead(base + (phase == 7 ? 8 : 0));
-        if (active) {
-            const uint8_t v = (attr & 0x40) ? flipByte(data) : data;
-            if (phase == 5) spritePattern[spriteIdx].lo = v;
-            else            spritePattern[spriteIdx].hi = v;
-        }
+        const uint8_t v = active ? ((attr & 0x40) ? flipByte(data) : data) : 0;
+        if (phase == 5) spritePattern[spriteIdx].lo = v;
+        else            spritePattern[spriteIdx].hi = v;
         if (phase == 7)
             spriteX[spriteIdx] = active ? spriteScanline[spriteIdx * 4 + 3] : 0xFF;
     }
