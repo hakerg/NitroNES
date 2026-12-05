@@ -38,12 +38,6 @@ FetchContent_MakeAvailable(imgui)
 # ------------------------------------
 option(NITRO_PGO "Optymalizuj rdzen profilem z treningu nes_bench" ON)
 
-add_library(nitro_core OBJECT src/core/NESSystem.cpp)
-set_property(TARGET nitro_core PROPERTY CXX_STANDARD 23)
-set_property(TARGET nitro_core PROPERTY CXX_STANDARD_REQUIRED ON)
-target_include_directories(nitro_core PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_compile_options(nitro_core PRIVATE -g)
-
 if (NITRO_PGO AND NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
     set(NITRO_PGO_DIR ${CMAKE_BINARY_DIR}/pgo)
 
@@ -62,18 +56,17 @@ if (NITRO_PGO AND NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
         COMMAND ${CMAKE_COMMAND}
             -DTRAINER=$<TARGET_FILE:nes_bench_pgo_gen>
             -DPROFILE_DIR=${NITRO_PGO_DIR}
-            -DTRAINED_OBJECT_DIR=nitro_core_pgo_gen.dir
-            -DPROFILED_OBJECT_DIR=nitro_core.dir
+            -DTRAINED_OBJECT=CMakeFiles/nitro_core_pgo_gen.dir/src/core/NESSystem.cpp
+            -DPROFILED_OBJECT=src/core/CMakeFiles/nitro_core.dir/NESSystem.cpp
             -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/pgo_train.cmake
         COMMAND ${CMAKE_COMMAND} -E touch ${NITRO_PGO_DIR}.stamp
         DEPENDS nes_bench_pgo_gen ${CMAKE_CURRENT_SOURCE_DIR}/cmake/pgo_train.cmake
         COMMENT "PGO: trening rdzenia na nes_bench"
         VERBATIM)
     add_custom_target(nitro_core_profile DEPENDS ${NITRO_PGO_DIR}.stamp)
-    add_dependencies(nitro_core nitro_core_profile)
-    target_compile_options(nitro_core PRIVATE
-        -fprofile-use=${NITRO_PGO_DIR} -fprofile-partial-training -Wno-missing-profile)
 endif()
+
+add_subdirectory(src/core)
 
 # Dodaj główne źródło pliku wykonywalnego
 add_library(NitroNESResources OBJECT resources.rc)
