@@ -13,8 +13,7 @@
 // do not distort the result. The best run is reported (least disturbed),
 // with the median for reference.
 //
-// After timing, the same N frames are replayed once more from the saved state
-// and hashed (every framebuffer, CPU RAM, audio output) - the hash must not
+// Before timing, the N frames following the saved state are hashed (every framebuffer, CPU RAM, audio output) - the hash must not
 // change when optimizing without changing behavior.
 //
 // Output: one line per ROM plus a TOTAL line with the geometric mean of fps.
@@ -151,6 +150,7 @@ int main(int argc, char* argv[]) {
         nes->reset();
         nes->tickFrames(warmup);
         const auto state = nes->saveState();
+        const uint64_t hash = nes->hashFrames(frames);
 
         std::vector<Sample> samples;
         for (int r = 0; r < runs; ++r) {
@@ -166,10 +166,6 @@ int main(int argc, char* argv[]) {
         const Sample& med = samples[samples.size() / 2];
         const double cpuBest = double(best.cycles) / hz;
         const double cpuMed = double(med.cycles) / hz;
-
-        nes->loadState(state);
-        audio.sink = 0.0f;
-        const uint64_t hash = nes->hashFrames(frames);
 
         const double fpsBest = frames / cpuBest;
         std::printf("%-32.32s %10.1f %10.1f %10.4f %12.3f  %016llx\n",
