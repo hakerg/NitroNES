@@ -13,6 +13,10 @@
 // do not distort the result. The best run is reported (least disturbed),
 // with the median for reference.
 //
+// After timing, the same N frames are replayed once more from the saved state
+// and hashed (every framebuffer, CPU RAM, audio output) - the hash must not
+// change when optimizing without changing behavior.
+//
 // Output: one line per ROM plus a TOTAL line with the geometric mean of fps.
 
 #include "../src/core/NESSystem.h"
@@ -45,6 +49,21 @@ class BenchSystem : public NESSystem {
 public:
     BenchSystem(AudioSettings& settings, const std::string& path, SinkAudio& audio)
         : NESSystem(settings, path), audio(audio) {}
+
+    uint64_t hashFrames(int frames) {
+        uint64_t h = 1469598103934665603ull;
+        auto mix = [&](const void* p, size_t n) {
+            auto* b = static_cast<const uint8_t*>(p);
+            for (size_t i = 0; i < n; ++i) h = (h ^ b[i]) * 1099511628211ull;
+        };
+        for (int f = 0; f < frames; ++f) {
+            tickFrame();
+            mix(getFramebuffer(), 256 * 240 * sizeof(uint32_t));
+        }
+        mix(cpuRam.data(), cpuRam.size());
+        mix(&audio.sink, sizeof(audio.sink));
+        return h;
+    }
 protected:
     uint8_t readController(int) override { return 0; }
     void pushAudioSample(float sample, double dt) override { audio.addNESSample(sample, dt); }
@@ -120,7 +139,7 @@ int main(int argc, char* argv[]) {
     SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS);
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
 
-    std::printf("%-32s %10s %10s %10s %12s\n", "rom", "fps best", "fps med", "ms/frame", "Mcyc/frame");
+    std::printf("%-32s %10s %10s %10s %12s  %s\n", "rom", "fps best", "fps med", "ms/frame", "Mcyc/frame", "hash");
     double logSum = 0.0;
     int counted = 0;
 
@@ -148,11 +167,15 @@ int main(int argc, char* argv[]) {
         const double cpuBest = double(best.cycles) / hz;
         const double cpuMed = double(med.cycles) / hz;
 
+        nes->loadState(state);
+        audio.sink = 0.0f;
+        const uint64_t hash = nes->hashFrames(frames);
+
         const double fpsBest = frames / cpuBest;
-        std::printf("%-32.32s %10.1f %10.1f %10.4f %12.3f\n",
+        std::printf("%-32.32s %10.1f %10.1f %10.4f %12.3f  %016llx\n",
                     fs::path(rom).filename().string().c_str(),
                     fpsBest, frames / cpuMed, 1000.0 * cpuBest / frames,
-                    double(best.cycles) / frames / 1e6);
+                    double(best.cycles) / frames / 1e6, (unsigned long long)hash);
         logSum += std::log(fpsBest);
         ++counted;
     }
