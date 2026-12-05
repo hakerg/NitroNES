@@ -343,15 +343,15 @@ static const AcCode ok_p13_DMC_DMA_Bus_Conflicts[] = {
     {'2',"The controller was read the way a Famicom should read controllers."},
 };
 static const AcCode e_p13_DMC_DMA_OAM_DMA[] = {
-    {'1',"The DMC DMA timing in your emulator is off."},
+    {'1',"The DMC DMA timing in your emulator is off with sample rate %1110."},
     {'2',"The overlapping DMAs did not spend the correct number of CPU cycles."},
 };
 static const AcCode e_p13_Explicit_DMA_Abort[] = {
-    {'1',"The DMC DMA timing in your emulator is off."},
+    {'1',"The DMC DMA timing in your emulator is off with sample rate %1110."},
     {'2',"The aborted DMAs did not spend the correct number of CPU cycles."},
 };
 static const AcCode e_p13_Implicit_DMA_Abort[] = {
-    {'1',"The DMC DMA timing in your emulator is off."},
+    {'1',"The DMC DMA timing in your emulator is off with sample rate %1110."},
     {'2',"The aborted DMAs did not spend the correct number of CPU cycles."},
     {'3',"The 1-cycle DMA should not get delayed by a write cycle, rather it just shouldn't occur in that case."},
     {'4',"If the sample was set to keep looping, the DMC DMA timing in your emulator is off."},
@@ -427,13 +427,13 @@ static const AcCode e_p14_Frame_Counter_IRQ[] = {
     {'4',"The IRQ flag should not be set when the APU frame counter is in the 5-step mode, and the IRQ flag is disabled."},
     {'5',"Reading the IRQ flag should clear the IRQ flag."},
     {'6',"The IRQ flag should be cleared when the APU transitions from a \"put\" cycle to a \"get\" cycle."},
-    {'7',"The IRQ flag should not be cleared yet the APU transitions from a \"get\" cycle to a \"put\" cycle."},
+    {'7',"The IRQ flag should not be cleared yet when the APU transitions from a \"get\" cycle to a \"put\" cycle."},
     {'8',"Changing the frame counter to 5-step mode after the flag was set should not clear the flag."},
     {'9',"Disabling the IRQ flag should clear the IRQ flag."},
-    {'A',"The IRQ flag was enabled too early. (writing to $4017 on an odd CPU cycle.)"},
-    {'B',"The IRQ flag was enabled too late. (writing to $4017 on an odd CPU cycle.)"},
-    {'C',"The IRQ flag was enabled too early. (writing to $4017 on an even CPU cycle.)"},
-    {'D',"The IRQ flag was enabled too late. (writing to $4017 on an even CPU cycle.)"},
+    {'A',"The IRQ flag was enabled too early. (writing to $4017 on a \"put\" cycle.)"},
+    {'B',"The IRQ flag was enabled too late. (writing to $4017 on a \"put\" cycle.)"},
+    {'C',"The IRQ flag was enabled too early. (writing to $4017 on a \"get\" cycle.)"},
+    {'D',"The IRQ flag was enabled too late. (writing to $4017 on a \"get\" cycle.)"},
     {'E',"Reading $4015 on the last cycle before the IRQ flag is set should not clear the IRQ flag. (it gets set on the following 2 CPU cycles)"},
     {'F',"Reading $4015 on the same cycle the IRQ flag is set should not clear the IRQ flag. (it gets set again on the following CPU cycle)"},
     {'G',"Reading $4015 1 cycle later than the previous test should not clear the IRQ flag. (it gets set again on this CPU cycle)"},
@@ -532,294 +532,37 @@ static const AcTest p14[] = {
 };
 
 // ===================== Page 15 =====================
-static const AcTest p15[] = {
-    AC_DRAW("PPU Reset Flag"),
-    AC_DRAW("CPU RAM"),
-    AC_DRAW("CPU Registers"),
-    AC_DRAW("PPU RAM"),
-    AC_DRAW("Palette RAM"),
-};
-
-// ===================== Page 16 =====================
-static const AcCode e_p16_CHR_ROM_is_not_Writable[] = {
-    {'1',"Writes to the PPU Address space from the range $0000 through $1FFF should not overwrite the CHR data if the cartridge has CHR ROM instead of CHR RAM."},
-};
-static const AcCode e_p16_PPU_Register_Mirroring[] = {
-    {'1',"PPU registers should be mirrored through $3FFF."},
-};
-static const AcCode e_p16_PPU_Register_Open_Bus[] = {
-    {'1',"Reading from a write-only register PPU should return the most recently written value to the PPU data bus."},
-    {'2',"All PPU Registers should update the PPU data bus when written."},
-    {'3',"Bits 0 through 4 when reading from address $2002 should read the PPU data bus."},
-    {'4',"Reads from $2002 should update the upper 3 bits of the ppu data bus."},
-    {'5',"The PPU data bus value should decay before 1 second passes."},
-};
-static const AcCode e_p16_PPU_Read_Buffer[] = {
-    {'1',"Reading from the PPU register at $2007 is not working at all in this emulator."},
-    {'2',"Reading address $2007 should increment the \"v\" register."},
-    {'3',"There should be a 1-byte buffer when reading from $2007."},
-    {'4',"Reading from CHR ROM should use the buffer."},
-    {'5',"Writing to $2006 does not modify the buffer value."},
-    {'6',"Reading from Palette RAM should NOT use the buffer."},
-    {'7',"The value on the nametable at $2F00 through $2FFF should be put in the buffer when reading from palette RAM at $3F00 through $3FFF."},
-};
-static const AcCode ok_p16_PPU_Read_Buffer[] = {
-    {'E',"The Picture Processing Unit behaved like revision E or earlier."},
-    {'G',"The Picture Processing Unit behaved like revision G or earlier."},
-};
-static const AcCode e_p16_Palette_RAM_Quirks[] = {
-    {'1',"This emulator failed the PPU Read Buffer test."},
-    {'2',"Palette RAM should be mirrored through $3FFF."},
-    {'3',"The backdrop colors for palettes 1, 2, and 3 should not be mirrors of the backdrop color of palette 0."},
-    {'4',"The backdrop colors for sprites should be mirrors of the backdrop colors for backgrounds."},
-    {'5',"The values read from Palette RAM should only be 6-bit, with the upper 2 bits being PPU open bus."},
-    {'6',"With \"Greyscale Mode\" enabled, the lower four bits of the value read should all be zero."},
-    {'7',"With \"Greyscale Mode\" enabled, the lower four bits of the value written should be unaffected."},
-};
-static const AcCode e_p16_Rendering_Flag_Behavior[] = {
-    {'1',"Background shift registers should not be initialized or clocked when rendering is entirely disabled."},
-    {'2',"Background shift registers should be initialized and clocked when only rendering sprites."},
-    {'3',"Sprite Evaluation should still occur when only rendering the background."},
-};
-static const AcCode e_p16_2007_Read_w_Rendering[] = {
-    {'1',"Sprite Zero Hits should be working."},
-    {'2',"Reading from $2007 while rendering is enabled should result in a vertical increment of v."},
-};
-static const AcCode e_p16_Attributes_as_Tiles[] = {
-    {'1',"Moving the PPU t register to an attribute table should render the attribute bytes as tile data in scanlines 0 to 15. Results are tested via a sprite zero hit."},
-    {'2',"With the t register pointing to an attribute table, scanlines 16 to 239 should be from the same nametable as the attributes."},
-};
-static const AcTest p16[] = {
-    AC_TST("CHR ROM is not Writable", e_p16_CHR_ROM_is_not_Writable),
-    AC_TST("PPU Register Mirroring", e_p16_PPU_Register_Mirroring),
-    AC_TST("PPU Register Open Bus", e_p16_PPU_Register_Open_Bus),
-    AC_TSTV("PPU Read Buffer", e_p16_PPU_Read_Buffer, ok_p16_PPU_Read_Buffer),
-    AC_TST("Palette RAM Quirks", e_p16_Palette_RAM_Quirks),
-    AC_TST("Rendering Flag Behavior", e_p16_Rendering_Flag_Behavior),
-    AC_TST("$2007 Read w/ Rendering", e_p16_2007_Read_w_Rendering),
-    AC_TST("Attributes as Tiles", e_p16_Attributes_as_Tiles),
-};
-
-// ===================== Page 17 =====================
-static const AcCode e_p17_VBlank_Beginning[] = {
-    {'1',"The PPU Register $2002 VBlank flag was not set at the correct PPU cycle."},
-};
-static const AcCode e_p17_VBlank_End[] = {
-    {'1',"The PPU Register $2002 VBlank flag was not cleared at the correct PPU cycle."},
-};
-static const AcCode e_p17_NMI_Control[] = {
-    {'1',"The NMI should not occur when disabled."},
-    {'2',"The NMI should occur at VBlank when enabled."},
-    {'3',"The NMI should occur when enabled during VBlank, if the VBlank flag is enabled."},
-    {'4',"The NMI should not occur when enabled during VBlank, if the VBlank flag is disabled."},
-    {'5',"The NMI should not occur a second time if writing $80 to $2000 when the NMI flag is already enabled."},
-    {'6',"The NMI should not occur a second time if writing $80 to $2000 when the NMI flag is already enabled, and the NMI flag was enabled going into VBlank."},
-    {'7',"The NMI should occur an additional time if you disable and then re-enable the NMI."},
-    {'8',"The NMI is polled before the write cycle of STA, resulting in a gap between enabling the NMI and the NMI occurring. (See Interrupt flag latency.)"},
-    {'9',"The NMI is polled between the write cycles of INC, resulting the NMI occurring immediately after the INC. (See Interrupt flag latency.)"},
-};
-static const AcCode e_p17_NMI_Timing[] = {
-    {'1',"The NMI did not occur on the correct PPU cycle."},
-};
-static const AcCode e_p17_NMI_Suppression[] = {
-    {'1',"The NMI did not occur on the correct PPU cycle, or the NMI was not suppressed by a precisely timed read of address $2002."},
-};
-static const AcCode e_p17_NMI_at_VBlank_End[] = {
-    {'1',"The NMI could occur too late or was disabled too early."},
-};
-static const AcCode e_p17_NMI_Disabled_at_VBlank[] = {
-    {'1',"The NMI could occur too late or was disabled too early."},
-};
-static const AcTest p17[] = {
-    AC_TST("VBlank Beginning", e_p17_VBlank_Beginning),
-    AC_TST("VBlank End", e_p17_VBlank_End),
-    AC_TST("NMI Control", e_p17_NMI_Control),
-    AC_TST("NMI Timing", e_p17_NMI_Timing),
-    AC_TST("NMI Suppression", e_p17_NMI_Suppression),
-    AC_TST("NMI at VBlank End", e_p17_NMI_at_VBlank_End),
-    AC_TST("NMI Disabled at VBlank", e_p17_NMI_Disabled_at_VBlank),
-};
-
-// ===================== Page 18 =====================
-static const AcCode e_p18_Sprite_Overflow_Behavior[] = {
-    {'1',"Evaluating 9 sprites in a single scanline should set the Sprite Overflow Flag."},
-    {'2',"The Sprite Overflow Flag should not be the same thing as the CPU's Overflow flag."},
-    {'3',"Evaluating only 8 sprites in a single scanline should not set the Sprite Overflow Flag."},
-    {'4',"Sprite evaluation should occur even if only the background is being rendered. This should also set the Sprite Overflow Flag."},
-};
-static const AcCode e_p18_Sprite_0_Hit_Behavior[] = {
-    {'1',"A Sprite zero hit did not occur."},
-    {'2',"Sprite zero hits should not happen if background rendering is disabled."},
-    {'3',"Sprite zero hits should not happen if sprite rendering is disabled."},
-    {'4',"Sprite zero hits should not happen if both sprites and background Rendering are disabled."},
-    {'5',"Sprite zero hits should not happen if sprite zero is completely transparent."},
-    {'6',"Sprite zero hits should be able to happen at X=254."},
-    {'7',"Sprite zero hits should not be able to happen at X=255."},
-    {'8',"Sprite zero hits should not happen if sprite zero is at X=0, and the PPU's 8 pixel mask is enabled (show BG, no sprite)."},
-    {'9',"Sprite zero hits should not happen if sprite zero is at X=0, and the PPU's 8 pixel mask is enabled (show sprite, no BG)."},
-    {'A',"Despite the 8 pixel mask, if the sprite has visible pixels beyond the mask the sprite zero hit should occur."},
-    {'B',"Sprite zero hits should be able to happen at Y=238."},
-    {'C',"Sprite zero hits should not be able to happen at Y>=239"},
-    {'D',"Your sprites are being rendered one scanline higher than they should be, or your sprite zero hit detection isn't actually checking for \"solid pixels\" overlapping."},
-    {'E',"The sprite zero hit flag was set too early."},
-};
-static const AcCode e_p18_2002_Flag_Timing[] = {
-    {'1',"The flags were not cleared on the correct ppu cycle."},
-    {'2',"The flags were not set on the correct ppu cycle."},
-};
-static const AcCode e_p18_Suddenly_Resize_Sprite[] = {
-    {'1',"Sprite Zero Hits should be working."},
-    {'2',"Writing to $2000 to enable 16 pixel tall sprites at the beginning of HBlank should properly allow an otherwise out-of-range 8 pixel tall sprite to extend into the current scanline."},
-    {'3',"This does the same thing as error code 2, but writes to $2000 after sprite zero would be determined out-of-range. The data should not exist in the shift registers despite it now being in range."},
-    {'4',"Writing to $2000 to disable 16 pixel tall sprites at the beginning of HBlank should properly prevent an otherwise in-range 16 pixel tall sprite from extending into the current scanline."},
-    {'5',"This does the same thing as error code 4, but writes to $2000 after sprite zero would be prepared in the sprite shift registers. The data should still exist in the shift registers despite it now being out of range."},
-};
-static const AcCode e_p18_Arbitrary_Sprite_Zero[] = {
-    {'1',"Sprite 0 should trigger a sprite zero hit. No other sprite should."},
-    {'2',"The first processed sprite of a scanline should be treated as \"sprite zero\"."},
-    {'3',"Misaligned OAM should be able to trigger a sprite zero hit."},
-};
-static const AcCode e_p18_Misaligned_OAM_Behavior[] = {
-    {'1',"Misaligned OAM should be able to trigger a sprite zero hit."},
-    {'2',"Misaligned OAM should stay misaligned until an object's Y position is out of the range of this scanline, at which point the OAM address is incremented by 4 and bitwise ANDed with $FC."},
-    {'3',"If Secondary OAM is full when the Y position is out of range, instead of incrementing the OAM Address by 4 and bitwise ANDing with $FC, you should instead only increment the OAM address by 5."},
-    {'4',"Misaligned OAM should realign if an object's X position is out of the range of this scanline, at which point the OAM address is incremented by 1 and bitwise ANDed with $FC."},
-    {'5',"A combination of tests 3 and 4 but occurring on the same scanline."},
-    {'6',"The same as test 4, but the initial OAM address was $02 instead of $01. If you see this error code, you might have a false positive on test 4."},
-    {'7',"The same as test 5, but the initial OAM address was $03 instead of $01. If you see this error code, you might have a false positive on test 5."},
-};
-static const AcCode e_p18_Address_2004_Behavior[] = {
-    {'1',"Writes to $2004 should update OAM and increment the OAM address by 1."},
-    {'2',"Reads from $2004 should give you a value in OAM, but do not increment the OAM address."},
-    {'3',"Reads from the attribute bytes should be missing bits 2 through 4."},
-    {'4',"Reads from $2004 during PPU cycles 1 to 64 of a visible scanline (with rendering enabled) should always read $FF."},
-    {'5',"Reads from $2004 during PPU cycles 1 to 64 of a visible scanline (with rendering disabled) should do a regular read of $2004."},
-    {'6',"Writing to $2004 on a visible scanline should increment the OAM address by 4."},
-    {'7',"Writing to $2004 on a visible scanline shouldn't write to OAM."},
-    {'8',"Reads from $2004 during PPU cycles 65 to 256 of a visible scanline (with rendering enabled) should read from the current OAM address."},
-    {'9',"Reads from $2004 during PPU cycles 256 to 320 of a visible scanline (with rendering enabled) should always read $FF."},
-    {'A',"Writing to $2004 on a visible scanline should increment the OAM address by 4, and then bitwise AND the OAM address with $FC."},
-};
-static const AcCode ok_p18_Address_2004_Behavior[] = {
-    {'E',"The Picture Processing Unit behaved like revision E or earlier."},
-    {'G',"The Picture Processing Unit behaved like revision G or earlier."},
-};
-static const AcCode e_p18_OAM_Corruption[] = {
-    {'1',"This emulator failed to sync the CPU to VBlank during a test that ran when the ROM boots."},
-    {'2',"OAM Corruption should \"corrupt\" a row in OAM by copying the 8 values from row 0 to another row."},
-    {'3',"This corruption should not occur immediately after disabling rendering."},
-    {'4',"This corruption should not occur immediately after re-enabling rendering."},
-};
-static const AcCode e_p18_INC_4014[] = {
-    {'1',"The DMC DMA should update the data bus."},
-    {'2',"The OAM DMA should use the value of the second write to $4014 as the page number. Requires precise DMC DMA timing, results are tested via a sprite zero hit."},
-    {'3',"Only a single OAM DMA should occur despite two writes to $4014."},
-};
-static const AcTest p18[] = {
-    AC_TST("Sprite Overflow Behavior", e_p18_Sprite_Overflow_Behavior),
-    AC_TST("Sprite 0 Hit Behavior", e_p18_Sprite_0_Hit_Behavior),
-    AC_TST("$2002 Flag Timing", e_p18_2002_Flag_Timing),
-    AC_TST("Suddenly Resize Sprite", e_p18_Suddenly_Resize_Sprite),
-    AC_TST("Arbitrary Sprite Zero", e_p18_Arbitrary_Sprite_Zero),
-    AC_TST("Misaligned OAM Behavior", e_p18_Misaligned_OAM_Behavior),
-    AC_TSTV("Address $2004 Behavior", e_p18_Address_2004_Behavior, ok_p18_Address_2004_Behavior),
-    AC_TST("OAM Corruption", e_p18_OAM_Corruption),
-    AC_TST("INC $4014", e_p18_INC_4014),
-};
-
-// ===================== Page 19 =====================
-static const AcCode e_p19_t_Register_Quirks[] = {
-    {'1',"Sprite Zero Hits should be working."},
-    {'2',"Writing to $2006 should overwrite some of the bits set up by writing to $2005."},
-    {'3',"Writes to $2005 and $2006 should use the same \"write latch\". Tested by performing a single write to $2006 and then writing to $2005."},
-    {'4',"Writes to $2005 and $2006 should use the same \"write latch\". Tested by performing a single write to $2005 and then writing to $2006."},
-    {'5',"Writing to $2000 between writes to $2006 should still properly set the \"nametable select\" bits of the t register."},
-};
-static const AcCode e_p19_Stale_BG_Shift_Registers[] = {
-    {'1',"Sprite Zero Hits should be working."},
-    {'2',"Sprite Zero hits shouldn't occur if sprite zero isn't overlapping a solid pixel."},
-    {'3',"The background shift registers should not be clocked during H-Blank or F-Blank. After re-enabling rendering, a sprite zero hit should be able to occur entirely on stale background shift register data."},
-    {'4',"The sprite shifters should treat all sprites X positions as 0 if rendering has already been disabled and remains that way during dot 339."},
-};
-static const AcCode e_p19_Stale_Sprite_Shift_Registers[] = {
-    {'1',"Sprite Zero Hits should be working."},
-    {'2',"Sprite counters should continue clocking during F-Blank."},
-    {'3',"The sprite shift registers should not be clocked during F-Blank or H-Blank."},
-    {'4',"Sprite Zero hits shouldn't occur at X=$FF."},
-    {'5',"Sprites should be drawn as soon as rendering is enabled if the shifters were reset during H-Blank, but dot 339 was during F-Blank."},
-    {'6',"F-Blank should prevent the shift registers and counters from being reloaded during H-Blank, allowing the sprite to be drawn as soon as rendering is re-enabled."},
-};
-static const AcCode e_p19_BG_Serial_In[] = {
-    {'1',"Sprite zero hits should not occur when the nametable is entirely blank."},
-    {'2',"Background shift registers should bring in a 1 into bit 0 when shifted. These can be drawn on screen with carefully timed writes to $2001 to enable/disable rendering to skip reloading the shift registers."},
-};
-static const AcCode e_p19_Sprites_On_Scanline_0[] = {
-    {'1',"Sprites at Y=0 should actually be drawn at Y=1."},
-    {'2',"A sprite should be able to be drawn at Y=0 via the pre-render scanline's sprite fetch with stale secondary OAM data."},
-    {'3',"(RGB PPU Only) Sprite zero hits should not occur at X=$00 during this test on an RGB PPU. / (Composite PPU Only) Sprites on scanline zero with non-zero X positions in OAM will draw a single pixel at X=0 on frames after the pre-render line skips a cycle."},
-};
-static const AcCode ok_p19_Sprites_On_Scanline_0[] = {
-    {'1',"This test was ran on a composite PPU."},
-    {'2',"This test was ran on an RGB PPU."},
-};
-static const AcCode e_p19_2004_Stress_Test[] = {
-    {'1',"This emulator failed to sync the CPU to VBlank during a test that ran when the ROM boots."},
-    {'2',"Reading from $2004 (with rendering enabled) should read from the \"OAM Buffer\" used during OAM Evaluation. Your results did not match the expected results of the test where OAMADDR overflows. See TEST_2004_Stress_Evaluate in the .asm code for details."},
-    {'3',"Reading from $2004 (with rendering enabled) should read from the \"OAM Buffer\" used during OAM Evaluation. Your results did not match the expected results of the test with more than 8 in-range objects. See TEST_2004_Stress_Evaluate in the .asm code for details."},
-};
-static const AcCode e_p19_2007_Stress_Test[] = {
-    {'1',"This emulator failed to sync the CPU to VBlank during a test that ran when the ROM boots."},
-    {'2',"Reading from $2007 should set up the PPU Read Buffer two ppu cycles after the CPU Read ends. Reading from $2007 (with rendering enabled) should set up the PPU Read Buffer with the same value as the resulting read from the background or sprite fetch that occurred on the same ppu cycle as the read for the PPU Read Buffer. If you fail this test, you are likely reading from memory to set up the PPU Read Buffer on the wrong ppu cycle, missing dummy nametable reads during sprite fetch, or missing dummy nametable reads at the end of a scanline."},
-};
-static const AcCode e_p19_ALE_Read[] = {
-    {'1',"Sprite Zero Hits should be working."},
-    {'2',"A well timed read from $2007 should be able to affect the PPU Address Bus during the background read cadence, reading a bit plane from an unintended address."},
-};
-static const AcCode e_p19_Hybrid_Addresses[] = {
-    {'1',"Sprite Zero Hits should be working."},
-    {'2',"A well timed to $2006 should be able to affect the PPU Address Bus during the background read cadence, performing a nametable fetch from an unintended address."},
-};
-static const AcTest p19[] = {
-    AC_TST("t Register Quirks", e_p19_t_Register_Quirks),
-    AC_TST("Stale BG Shift Registers", e_p19_Stale_BG_Shift_Registers),
-    AC_TST("Stale Sprite Shift Registers", e_p19_Stale_Sprite_Shift_Registers),
-    AC_TST("BG Serial In", e_p19_BG_Serial_In),
-    AC_TSTV("Sprites On Scanline 0", e_p19_Sprites_On_Scanline_0, ok_p19_Sprites_On_Scanline_0),
-    AC_TST("$2004 Stress Test", e_p19_2004_Stress_Test),
-    AC_TST("$2007 Stress Test", e_p19_2007_Stress_Test),
-    AC_TST("ALE + Read", e_p19_ALE_Read),
-    AC_TST("Hybrid Addresses", e_p19_Hybrid_Addresses),
-};
-
-// ===================== Page 20 =====================
-static const AcCode e_p20_Instruction_Timing[] = {
+static const AcCode e_p15_Instruction_Timing[] = {
     {'1',"The DMA should update the data bus."},
-    {'2',"The DMA timing is not accurate enough to test this."},
-    {'3',"The immediate addressed instructions should take 2 CPU cycles."},
-    {'4',"The zero page addressing mode for non-read-modify-write instructions should take 3 cycles."},
-    {'5',"The zero page addressing mode for read-modify-write instructions should take 5 cycles."},
-    {'6',"The indexed zero page addressing mode for non-read-modify-write instructions should take 4 cycles."},
-    {'7',"The indexed zero page addressing mode for read-modify-write instructions should take 6 cycles."},
-    {'8',"The absolute addressing mode for non-read-modify-write instructions should take 4 cycles."},
-    {'9',"The absolute addressing mode for read-modify-write instructions should take 6 cycles."},
-    {'A',"The indexed absolute addressing mode for STA instructions should always take 5 cycles."},
-    {'B',"The indexed absolute addressing mode for many instructions should take an extra cycle if the page boundary was crossed."},
-    {'C',"The indexed absolute addressing mode for read-modify-write instructions should always take 7 cycles."},
-    {'D',"The indirect, X instructions should always take 6 cycles (well, except for the unofficial ones)."},
-    {'E',"The indirect, Y instructions should take an extra cycle if a page boundary is crossed."},
-    {'F',"The implied instructions should take 2 cycles."},
-    {'G',"PHP should take 3 cycles."},
-    {'H',"PHA should take 3 cycles."},
-    {'I',"PLP should take 4 cycles."},
-    {'J',"PLA should take 4 cycles."},
-    {'K',"JMP should take 3 cycles."},
-    {'L',"JSR should take 6 cycles."},
-    {'M',"RTS should take 6 cycles."},
-    {'N',"RTI should take 6 cycles."},
-    {'O',"BRK should take 7 cycles."},
-    {'P',"JMP (indirect) should take 5 cycles."},
+    {'2',"The DMC DMA timing in your emulator is off with sample rate %1110."},
+    {'3',"JSR should take 6 CPU cycles."},
+    {'4',"RTS should take 6 CPU cycles."},
+    {'5',"BRK should take 7 CPU cycles."},
+    {'6',"RTI should take 6 CPU cycles."},
+    {'7',"PHP should take 3 CPU cycles."},
+    {'8',"PLA should take 4 CPU cycles."},
+    {'9',"PHP should take 3 CPU cycles."},
+    {'A',"PLP should take 4 CPU cycles."},
+    {'B',"JMP should take 3 CPU cycles."},
+    {'C',"JMP (indirect) should take 5 CPU cycles."},
+    {'D',"Instructions using immediate addressing should take 2 CPU cycles."},
+    {'E',"Non-read-modify-write instructions using zero page addressing should take 3 CPU cycles."},
+    {'F',"Read-modify-write instructions using zero page addressing should take 5 CPU cycles."},
+    {'G',"Non-read-modify-write instructions using indexed zero page addressing should take 4 CPU cycles."},
+    {'H',"Read-modify-write instructions using indexed zero page addressing should take 6 CPU cycles."},
+    {'I',"Non-read-modify-write instructions using absolute addressing should take 4 CPU cycles."},
+    {'J',"Read-modify-write instructions using absolute addressing should take 6 CPU cycles."},
+    {'K',"STA instructions using indexed absolute addressing should always take 5 CPU cycles, even if a page boundary was not crossed."},
+    {'L',"Non-read-modify-write instructions using indexed absolute addressing (excluding STA) should take 4 CPU cycles if a page boundary was not crossed, and 5 CPU cycles if a page boundary was crossed."},
+    {'M',"Read-modify-write instructions using indexed absolute addressing should always take 7 CPU cycles, even if a page boundary was not crossed."},
+    {'N',"Instructions using (indirect, X) addressing should take 6 CPU cycles."},
+    {'O',"Instructions using (indirect), Y addressing should take 5 CPU cycles if a page boundary was not crossed, and 6 CPU cycles if a page boundary was crossed."},
+    {'P',"Instructions using implied addressing should take 2 CPU cycles."},
+    {'Q',"Branches that do not get taken should take 2 CPU cycles."},
+    {'R',"Branches that get taken and do not cross a page boundary should take 3 CPU cycles."},
+    {'S',"Branches that get taken and cross a page boundary should take 4 CPU cycles."},
 };
-static const AcCode e_p20_Implied_Dummy_Reads[] = {
+static const AcCode e_p15_Implied_Dummy_Reads[] = {
     {'0',"Your emulator did not pass the \"SLO Absolute, X\" test."},
     {'1',"There were unexpected extra bits when reading from a controller port that should not have been set."},
     {'2',"Your emulator did not implement the frame counter interrupt flag properly."},
@@ -856,33 +599,362 @@ static const AcCode e_p20_Implied_Dummy_Reads[] = {
     {'X',"RTS should perform a dummy read on cycle 2."},
     {'Y',"RTS should perform a dummy read on cycle 6."},
 };
-static const AcCode e_p20_Branch_Dummy_Reads[] = {
+static const AcCode e_p15_Branch_Dummy_Reads[] = {
     {'1',"Your emulator does not accurately emulate RAM Mirroring."},
     {'2',"Your emulator does not accurately emulate the PPU Open Bus."},
     {'3',"Your emulator does not accurately emulate reads from address $2004."},
     {'4',"The third CPU cycle of branch instructions should dummy read from the byte following the operand."},
     {'5',"The fourth CPU cycle of branch instructions (if the branch crosses a page boundary) should dummy read from the location of the PC before correcting the high byte."},
 };
-static const AcCode e_p20_JSR_Edge_Cases[] = {
+static const AcCode e_p15_JSR_Edge_Cases[] = {
     {'1',"Your emulator pushed the wrong value for the return address."},
     {'2',"JSR should push the return address to the stack between reading the first and second operand."},
     {'3',"Your emulator has incorrect open bus emulation."},
     {'4',"JSR should leave the value of the second operand on the data bus."},
 };
-static const AcCode e_p20_Internal_Data_Bus[] = {
+static const AcCode e_p15_Internal_Data_Bus[] = {
     {'1',"Reading from open bus should work correctly when crossing a page boundary. DMC DMA Timing should be correct."},
-    {'2',"The DMC DMA Bus Conflict with $4015 cannot affect the internal data bus. / Reads from $4015 only update the internal data bus and cannot affect the external data bus."},
+    {'2',"The DMC DMA Bus Conflict with $4015 cannot affect the internal data bus."},
+    {'3',"Reads from $4015 only update the internal data bus and cannot affect the external data bus."},
+};
+static const AcCode e_p15_DMA_Landing_on_Write[] = {
+    {'1',"Open bus should not always read 00."},
+    {'2',"The DMC DMA should update the data bus, or your DMC DMA timing is incorrect."},
+    {'3',"PPU IO Registers should have mirrors from $2008 through $3FFF."},
+    {'4',"The DMC DMA cannot occur on a CPU Write cycle, and should instead be delayed until the next CPU Read cycle."},
+    {'5',"If the DMC DMA begins on an APU Get cycle, the DMC DMA is 1 cycle shorter than usual."},
+    {'6',"If the DMC DMA would land on two consecutive write cycles, it gets delayed by 2 cycles and then lasts the usual 4 CPU cycles."},
+    {'7',"If the write to $4015 occurs on an APU Get cycle, the Load DMA should occur after 4 CPU cycles."},
+    {'8',"If the write to $4015 occurs on an APU Put cycle, the Load DMA should occur after 3 CPU cycles."},
+    {'9',"Load DMAs also should not be able to halt the CPU on write cycles."},
+    {'A',"Load DMAs that get delayed by 1 cycle should halt the CPU for 4 cycles."},
+};
+static const AcCode ok_p15_DMA_Landing_on_Write[] = {
+    {'1',"The DMC Load DMA occurred after 2 APU cycles. (The common behavior)"},
+    {'2',"The DMC Load DMA occurred after 3 APU cycles. (The uncommon behavior)"},
+};
+static const AcCode e_p15_DMC_Reload_Timing[] = {
+    {'1',"Writing to $4010 as the DMC timer resets should cause the timer to reload using the new value."},
+};
+static const AcCode e_p15_DMC_Playback_Rate[] = {
+    {'1',"The DMA should update the data bus."},
+    {'2',"Sample rate %0000 should take 3424 CPU cycles before the DMC DMA occurs."},
+    {'3',"Sample rate %0001 should take 3040 CPU cycles before the DMC DMA occurs."},
+    {'4',"Sample rate %0010 should take 2720 CPU cycles before the DMC DMA occurs."},
+    {'5',"Sample rate %0011 should take 2560 CPU cycles before the DMC DMA occurs."},
+    {'6',"Sample rate %0100 should take 2288 CPU cycles before the DMC DMA occurs."},
+    {'7',"Sample rate %0101 should take 2032 CPU cycles before the DMC DMA occurs."},
+    {'8',"Sample rate %0110 should take 1808 CPU cycles before the DMC DMA occurs."},
+    {'9',"Sample rate %0111 should take 1712 CPU cycles before the DMC DMA occurs."},
+    {'A',"Sample rate %1000 should take 1520 CPU cycles before the DMC DMA occurs."},
+    {'B',"Sample rate %1001 should take 1280 CPU cycles before the DMC DMA occurs."},
+    {'C',"Sample rate %1010 should take 1136 CPU cycles before the DMC DMA occurs."},
+    {'D',"Sample rate %1011 should take 1024 CPU cycles before the DMC DMA occurs."},
+    {'E',"Sample rate %1100 should take 848 CPU cycles before the DMC DMA occurs."},
+    {'F',"Sample rate %1101 should take 672 CPU cycles before the DMC DMA occurs."},
+    {'G',"Sample rate %1110 should take 576 CPU cycles before the DMC DMA occurs."},
+    {'H',"Sample rate %1111 should take 432 CPU cycles before the DMC DMA occurs."},
+};
+static const AcTest p15[] = {
+    AC_TST("Instruction Timing", e_p15_Instruction_Timing),
+    AC_TST("Implied Dummy Reads", e_p15_Implied_Dummy_Reads),
+    AC_TST("Branch Dummy Reads", e_p15_Branch_Dummy_Reads),
+    AC_TST("JSR Edge Cases", e_p15_JSR_Edge_Cases),
+    AC_TST("Internal Data Bus", e_p15_Internal_Data_Bus),
+    AC_TSTV("DMA Landing on Write", e_p15_DMA_Landing_on_Write, ok_p15_DMA_Landing_on_Write),
+    AC_TST("DMC Reload Timing", e_p15_DMC_Reload_Timing),
+    AC_TST("DMC Playback Rate", e_p15_DMC_Playback_Rate),
+};
+
+// ===================== Page 16 =====================
+static const AcTest p16[] = {
+    AC_DRAW("PPU Reset Flag"),
+    AC_DRAW("CPU RAM"),
+    AC_DRAW("CPU Registers"),
+    AC_DRAW("PPU RAM"),
+    AC_DRAW("Palette RAM"),
+};
+
+// ===================== Page 17 =====================
+static const AcCode e_p17_CHR_ROM_is_not_Writable[] = {
+    {'1',"Writes to the PPU Address space from the range $0000 through $1FFF should not overwrite the CHR data if the cartridge has CHR ROM instead of CHR RAM."},
+};
+static const AcCode e_p17_PPU_Register_Mirroring[] = {
+    {'1',"PPU registers should be mirrored through $3FFF."},
+};
+static const AcCode e_p17_PPU_Register_Open_Bus[] = {
+    {'1',"Reading from a write-only register PPU should return the most recently written value to the PPU IO bus."},
+    {'2',"All PPU Registers should update the PPU IO bus when written."},
+    {'3',"Bits 0 through 4 when reading from address $2002 should read the PPU IO bus."},
+    {'4',"Reads from $2002 should update the upper 3 bits of the PPU IO bus."},
+    {'5',"The PPU IO bus value should decay before 1 second passes."},
+};
+static const AcCode e_p17_PPU_Read_Buffer[] = {
+    {'1',"Reading from the PPU register at $2007 is not working at all in this emulator."},
+    {'2',"Reading address $2007 should increment the \"v\" register."},
+    {'3',"There should be a 1-byte buffer when reading from $2007."},
+    {'4',"Reading from CHR ROM should use the buffer."},
+    {'5',"Writing to $2006 does not modify the buffer value."},
+    {'6',"Reading from Palette RAM should NOT use the buffer."},
+    {'7',"The value on the nametable at $2F00 through $2FFF should be put in the buffer when reading from palette RAM at $3F00 through $3FFF."},
+};
+static const AcCode ok_p17_PPU_Read_Buffer[] = {
+    {'E',"The Picture Processing Unit behaved like revision E or earlier."},
+    {'G',"The Picture Processing Unit behaved like revision G or earlier."},
+};
+static const AcCode e_p17_Palette_RAM_Quirks[] = {
+    {'1',"This emulator failed the PPU Read Buffer test."},
+    {'2',"Palette RAM should be mirrored through $3FFF."},
+    {'3',"The backdrop colors for palettes 1, 2, and 3 should not be mirrors of the backdrop color of palette 0."},
+    {'4',"The backdrop colors for sprites should be mirrors of the backdrop colors for backgrounds."},
+    {'5',"The values read from Palette RAM should only be 6-bit, with the upper 2 bits being PPU open bus."},
+    {'6',"With \"Greyscale Mode\" enabled, the lower four bits of the value read should all be zero."},
+    {'7',"With \"Greyscale Mode\" enabled, the lower four bits of the value written should be unaffected."},
+};
+static const AcTest p17[] = {
+    AC_TST("CHR ROM is not Writable", e_p17_CHR_ROM_is_not_Writable),
+    AC_TST("PPU Register Mirroring", e_p17_PPU_Register_Mirroring),
+    AC_TST("PPU Register Open Bus", e_p17_PPU_Register_Open_Bus),
+    AC_TSTV("PPU Read Buffer", e_p17_PPU_Read_Buffer, ok_p17_PPU_Read_Buffer),
+    AC_TST("Palette RAM Quirks", e_p17_Palette_RAM_Quirks),
+};
+
+// ===================== Page 18 =====================
+static const AcCode e_p18_VBlank_Beginning[] = {
+    {'1',"The PPU Register $2002 VBlank flag was not set at the correct PPU cycle."},
+};
+static const AcCode e_p18_VBlank_End[] = {
+    {'1',"The PPU Register $2002 VBlank flag was not cleared at the correct PPU cycle."},
+};
+static const AcCode e_p18_NMI_Control[] = {
+    {'1',"The NMI should not occur when disabled."},
+    {'2',"The NMI should occur at VBlank when enabled."},
+    {'3',"The NMI should occur when enabled during VBlank, if the VBlank flag is enabled."},
+    {'4',"The NMI should not occur when enabled during VBlank, if the VBlank flag is disabled."},
+    {'5',"The NMI should not occur a second time if writing $80 to $2000 when the NMI flag is already enabled."},
+    {'6',"The NMI should not occur a second time if writing $80 to $2000 when the NMI flag is already enabled, and the NMI flag was enabled going into VBlank."},
+    {'7',"The NMI should occur an additional time if you disable and then re-enable the NMI."},
+    {'8',"The NMI is polled before the write cycle of STA, resulting in a gap between enabling the NMI and the NMI occurring. (See Interrupt flag latency.)"},
+    {'9',"The NMI is polled between the write cycles of INC, resulting the NMI occurring immediately after the INC. (See Interrupt flag latency.)"},
+};
+static const AcCode e_p18_NMI_Timing[] = {
+    {'1',"The NMI did not occur on the correct PPU cycle."},
+};
+static const AcCode e_p18_NMI_Suppression[] = {
+    {'1',"The NMI did not occur on the correct PPU cycle, or the NMI was not suppressed by a precisely timed read of address $2002."},
+};
+static const AcCode e_p18_NMI_at_VBlank_End[] = {
+    {'1',"The NMI could occur too late or was disabled too early."},
+};
+static const AcCode e_p18_NMI_Disabled_at_VBlank[] = {
+    {'1',"The NMI could occur too late or was disabled too early."},
+};
+static const AcTest p18[] = {
+    AC_TST("VBlank Beginning", e_p18_VBlank_Beginning),
+    AC_TST("VBlank End", e_p18_VBlank_End),
+    AC_TST("NMI Control", e_p18_NMI_Control),
+    AC_TST("NMI Timing", e_p18_NMI_Timing),
+    AC_TST("NMI Suppression", e_p18_NMI_Suppression),
+    AC_TST("NMI at VBlank End", e_p18_NMI_at_VBlank_End),
+    AC_TST("NMI Disabled at VBlank", e_p18_NMI_Disabled_at_VBlank),
+};
+
+// ===================== Page 19 =====================
+static const AcCode e_p19_Sprite_Overflow_Behavior[] = {
+    {'1',"Evaluating 9 sprites in a single scanline should set the Sprite Overflow Flag."},
+    {'2',"The Sprite Overflow Flag should not be the same thing as the CPU's Overflow flag."},
+    {'3',"Evaluating only 8 sprites in a single scanline should not set the Sprite Overflow Flag."},
+    {'4',"Sprite evaluation should occur even if only the background is being rendered. This should also set the Sprite Overflow Flag."},
+};
+static const AcCode e_p19_Sprite_0_Hit_Behavior[] = {
+    {'1',"A Sprite zero hit did not occur."},
+    {'2',"Sprite zero hits should not happen if background rendering is disabled."},
+    {'3',"Sprite zero hits should not happen if sprite rendering is disabled."},
+    {'4',"Sprite zero hits should not happen if both sprites and background Rendering are disabled."},
+    {'5',"Sprite zero hits should not happen if sprite zero is completely transparent."},
+    {'6',"Sprite zero hits should be able to happen at X=254."},
+    {'7',"Sprite zero hits should not be able to happen at X=255."},
+    {'8',"Sprite zero hits should not happen if sprite zero is at X=0, and the PPU's 8 pixel mask is enabled (show BG, no sprite)."},
+    {'9',"Sprite zero hits should not happen if sprite zero is at X=0, and the PPU's 8 pixel mask is enabled (show sprite, no BG)."},
+    {'A',"Despite the 8 pixel mask, if the sprite has visible pixels beyond the mask the sprite zero hit should occur."},
+    {'B',"Sprite zero hits should be able to happen at Y=238."},
+    {'C',"Sprite zero hits should not be able to happen at Y>=239"},
+    {'D',"Your sprites are being rendered one scanline higher than they should be, or your sprite zero hit detection isn't actually checking for \"solid pixels\" overlapping."},
+    {'E',"The sprite zero hit flag was set too early."},
+};
+static const AcCode e_p19_2002_Flag_Timing[] = {
+    {'1',"The flags were not cleared on the correct ppu cycle."},
+    {'2',"The flags were not set on the correct ppu cycle."},
+};
+static const AcCode e_p19_Suddenly_Resize_Sprite[] = {
+    {'1',"Sprite Zero Hits should be working."},
+    {'2',"Writing to $2000 to enable 16 pixel tall sprites at the beginning of HBlank should properly allow an otherwise out-of-range 8 pixel tall sprite to extend into the current scanline."},
+    {'3',"This does the same thing as error code 2, but writes to $2000 after sprite zero would be determined out-of-range. The data should not exist in the shift registers despite it now being in range."},
+    {'4',"Writing to $2000 to disable 16 pixel tall sprites at the beginning of HBlank should properly prevent an otherwise in-range 16 pixel tall sprite from extending into the current scanline."},
+    {'5',"This does the same thing as error code 4, but writes to $2000 after sprite zero would be prepared in the sprite shift registers. The data should still exist in the shift registers despite it now being out of range."},
+};
+static const AcCode e_p19_Misaligned_OAM_DMA[] = {
+    {'1',"Sprite Zero Hits should be working."},
+    {'2',"If an OAM DMA occurs while the OAM Address is non-zero, then the OAM DMA should start writing at a non-zero address of OAM."},
+};
+static const AcCode e_p19_Arbitrary_Sprite_Zero[] = {
+    {'1',"Sprite 0 should trigger a sprite zero hit. No other sprite should."},
+    {'2',"The first processed sprite of a scanline should be treated as \"sprite zero\"."},
+    {'3',"Misaligned OAM should be able to trigger a sprite zero hit."},
+};
+static const AcCode e_p19_Misaligned_OAM_Behavior[] = {
+    {'1',"Misaligned OAM should be able to trigger a sprite zero hit."},
+    {'2',"Misaligned OAM should stay misaligned until an object's Y position is out of the range of this scanline, at which point the OAM address is incremented by 4 and bitwise ANDed with $FC."},
+    {'3',"If Secondary OAM is full when the Y position is out of range, instead of incrementing the OAM Address by 4 and bitwise ANDing with $FC, you should instead only increment the OAM address by 5."},
+    {'4',"Misaligned OAM should realign if an object's X position is out of the range of this scanline, at which point the OAM address is incremented by 1 and bitwise ANDed with $FC."},
+    {'5',"A combination of tests 3 and 4 but occurring on the same scanline."},
+    {'6',"The same as test 4, but the initial OAM address was $02 instead of $01. If you see this error code, you might have a false positive on test 4."},
+    {'7',"The same as test 5, but the initial OAM address was $03 instead of $01. If you see this error code, you might have a false positive on test 5."},
+};
+static const AcCode e_p19_OAM_Corruption[] = {
+    {'1',"This emulator failed to sync the CPU to VBlank during a test that ran when the ROM boots."},
+    {'2',"OAM Corruption should \"corrupt\" a row in OAM by copying the 8 values from row 0 to another row."},
+    {'3',"This corruption should not occur immediately after disabling rendering."},
+    {'4',"This corruption should not occur immediately after re-enabling rendering."},
+};
+static const AcTest p19[] = {
+    AC_TST("Sprite Overflow Behavior", e_p19_Sprite_Overflow_Behavior),
+    AC_TST("Sprite 0 Hit Behavior", e_p19_Sprite_0_Hit_Behavior),
+    AC_TST("$2002 Flag Timing", e_p19_2002_Flag_Timing),
+    AC_TST("Suddenly Resize Sprite", e_p19_Suddenly_Resize_Sprite),
+    AC_TST("Misaligned OAM DMA", e_p19_Misaligned_OAM_DMA),
+    AC_TST("Arbitrary Sprite Zero", e_p19_Arbitrary_Sprite_Zero),
+    AC_TST("Misaligned OAM Behavior", e_p19_Misaligned_OAM_Behavior),
+    AC_TST("OAM Corruption", e_p19_OAM_Corruption),
+};
+
+// ===================== Page 20 =====================
+static const AcCode e_p20_t_Register_Quirks[] = {
+    {'1',"Sprite Zero Hits should be working."},
+    {'2',"Writing to $2006 should overwrite some of the bits set up by writing to $2005."},
+    {'3',"Writes to $2005 and $2006 should use the same \"write latch\". Tested by performing a single write to $2006 and then writing to $2005."},
+    {'4',"Writes to $2005 and $2006 should use the same \"write latch\". Tested by performing a single write to $2005 and then writing to $2006."},
+    {'5',"Writing to $2000 between writes to $2006 should still properly set the \"nametable select\" bits of the t register."},
+};
+static const AcCode e_p20_Address_2004_Behavior[] = {
+    {'1',"Writes to $2004 should update OAM and increment the OAM address by 1."},
+    {'2',"Reads from $2004 should give you a value in OAM, but do not increment the OAM address."},
+    {'3',"Reads from the attribute bytes should be missing bits 2 through 4."},
+    {'4',"Reads from $2004 during PPU cycles 1 to 64 of a visible scanline (with rendering enabled) should always read $FF."},
+    {'5',"Reads from $2004 during PPU cycles 1 to 64 of a visible scanline (with rendering disabled) should do a regular read of $2004."},
+    {'6',"Writing to $2004 on a visible scanline should increment the OAM address by 4."},
+    {'7',"Writing to $2004 on a visible scanline shouldn't write to OAM."},
+    {'8',"Reads from $2004 during PPU cycles 65 to 256 of a visible scanline (with rendering enabled) should read from the current OAM address."},
+    {'9',"Reads from $2004 during PPU cycles 256 to 320 of a visible scanline (with rendering enabled) should always read $FF."},
+    {'A',"Writing to $2004 on a visible scanline should increment the OAM address by 4, and then bitwise AND the OAM address with $FC."},
+};
+static const AcCode ok_p20_Address_2004_Behavior[] = {
+    {'E',"The Picture Processing Unit behaved like revision E or earlier."},
+    {'G',"The Picture Processing Unit behaved like revision G or earlier."},
+};
+static const AcCode e_p20_INC_4014[] = {
+    {'1',"The DMC DMA should update the data bus."},
+    {'2',"The OAM DMA should use the value of the second write to $4014 as the page number. Requires precise DMC DMA timing, results are tested via a sprite zero hit."},
+    {'3',"Only a single OAM DMA should occur despite two writes to $4014."},
+};
+static const AcCode e_p20_Rendering_Flag_Behavior[] = {
+    {'1',"Background shift registers should not be initialized or clocked when rendering is entirely disabled."},
+    {'2',"Background shift registers should be initialized and clocked when only rendering sprites."},
+    {'3',"Sprite Evaluation should still occur when only rendering the background."},
+};
+static const AcCode e_p20_2007_Read_w_Rendering[] = {
+    {'1',"Sprite Zero Hits should be working."},
+    {'2',"Reading from $2007 while rendering is enabled should result in a vertical increment of v."},
+};
+static const AcCode e_p20_2004_Stress_Test[] = {
+    {'1',"This emulator failed to sync the CPU to VBlank during a test that ran when the ROM boots."},
+    {'2',"Reading from $2004 (with rendering enabled) should read from the \"OAM Buffer\" used during OAM Evaluation. Your results did not match the expected results of the test where OAMADDR overflows. See TEST_2004_Stress_Evaluate in the .asm code for details."},
+    {'3',"Reading from $2004 (with rendering enabled) should read from the \"OAM Buffer\" used during OAM Evaluation. Your results did not match the expected results of the test with more than 8 in-range objects. See TEST_2004_Stress_Evaluate in the .asm code for details."},
+};
+static const AcCode e_p20_2007_Stress_Test[] = {
+    {'1',"This emulator failed to sync the CPU to VBlank during a test that ran when the ROM boots."},
+    {'2',"Reading from $2007 should set up the PPU Read Buffer two ppu cycles after the CPU Read ends. Reading from $2007 (with rendering enabled) should set up the PPU Read Buffer with the same value as the resulting read from the background or sprite fetch that occurred on the same ppu cycle as the read for the PPU Read Buffer. If you fail this test, you are likely reading from memory to set up the PPU Read Buffer on the wrong ppu cycle, missing dummy nametable reads during sprite fetch, or missing dummy nametable reads at the end of a scanline."},
 };
 static const AcTest p20[] = {
-    AC_TST("Instruction Timing", e_p20_Instruction_Timing),
-    AC_TST("Implied Dummy Reads", e_p20_Implied_Dummy_Reads),
-    AC_TST("Branch Dummy Reads", e_p20_Branch_Dummy_Reads),
-    AC_TST("JSR Edge Cases", e_p20_JSR_Edge_Cases),
-    AC_TST("Internal Data Bus", e_p20_Internal_Data_Bus),
+    AC_TST("t Register Quirks", e_p20_t_Register_Quirks),
+    AC_TSTV("Address $2004 Behavior", e_p20_Address_2004_Behavior, ok_p20_Address_2004_Behavior),
+    AC_TST("INC $4014", e_p20_INC_4014),
+    AC_TST("Rendering Flag Behavior", e_p20_Rendering_Flag_Behavior),
+    AC_TST("$2007 Read w/ Rendering", e_p20_2007_Read_w_Rendering),
+    AC_TST("$2004 Stress Test", e_p20_2004_Stress_Test),
+    AC_TST("$2007 Stress Test", e_p20_2007_Stress_Test),
+};
+
+// ===================== Page 21 =====================
+static const AcCode e_p21_Attributes_as_Tiles[] = {
+    {'1',"Moving the PPU t register to an attribute table should render the attribute bytes as tile data in scanlines 0 to 15. Results are tested via a sprite zero hit."},
+    {'2',"With the t register pointing to an attribute table, scanlines 16 to 239 should be from the same nametable as the attributes."},
+};
+static const AcCode e_p21_Stale_BG_Shift_Registers[] = {
+    {'1',"Sprite Zero Hits should be working."},
+    {'2',"Sprite Zero hits shouldn't occur if sprite zero isn't overlapping a solid pixel."},
+    {'3',"The background shift registers should not be clocked during H-Blank or F-Blank. After re-enabling rendering, a sprite zero hit should be able to occur entirely on stale background shift register data."},
+    {'4',"The sprite shifters should treat all sprites X positions as 0 if rendering has already been disabled and remains that way during dot 339."},
+};
+static const AcCode e_p21_BG_Serial_In[] = {
+    {'1',"Sprite zero hits should not occur when the nametable is entirely blank."},
+    {'2',"Background shift registers should bring in a 1 into bit 0 when shifted. These can be drawn on screen with carefully timed writes to $2001 to enable/disable rendering to skip reloading the shift registers."},
+};
+static const AcCode e_p21_ALE_Read[] = {
+    {'1',"Sprite Zero Hits should be working."},
+    {'2',"A well timed read from $2007 should be able to affect the PPU Address Bus during the background read cadence, reading a bit plane from an unintended address."},
+};
+static const AcCode e_p21_Hybrid_Addresses[] = {
+    {'1',"Sprite Zero Hits should be working."},
+    {'2',"A well timed to $2006 should be able to affect the PPU Address Bus during the background read cadence, performing a nametable fetch from an unintended address."},
+};
+static const AcTest p21[] = {
+    AC_TST("Attributes as Tiles", e_p21_Attributes_as_Tiles),
+    AC_TST("Stale BG Shift Registers", e_p21_Stale_BG_Shift_Registers),
+    AC_TST("BG Serial In", e_p21_BG_Serial_In),
+    AC_TST("ALE + Read", e_p21_ALE_Read),
+    AC_TST("Hybrid Addresses", e_p21_Hybrid_Addresses),
+};
+
+// ===================== Page 22 =====================
+static const AcCode e_p22_Sprites_On_Scanline_0[] = {
+    {'1',"Sprites at Y=0 should actually be drawn at Y=1."},
+    {'2',"A sprite should be able to be drawn at Y=0 via the pre-render scanline's sprite fetch with stale secondary OAM data."},
+    {'3',"(RGB PPU Only) Sprite zero hits should not occur at X=$00 during this test on an RGB PPU. / (Composite PPU Only) Sprites on scanline zero with non-zero X positions in OAM will draw a single pixel at X=0 on frames after the pre-render line skips a cycle."},
+};
+static const AcCode ok_p22_Sprites_On_Scanline_0[] = {
+    {'1',"This test was ran on a composite PPU."},
+    {'2',"This test was ran on an RGB PPU."},
+};
+static const AcCode e_p22_Stale_Sprite_Shift_Registers[] = {
+    {'1',"Sprite Zero Hits should be working."},
+    {'2',"Sprite counters should continue clocking during F-Blank."},
+    {'3',"The sprite shift registers should not be clocked during F-Blank or H-Blank."},
+    {'4',"Sprite Zero hits shouldn't occur at X=$FF."},
+    {'5',"Sprites should be drawn as soon as rendering is enabled if the shifters were reset during H-Blank, but dot 339 was during F-Blank."},
+    {'6',"F-Blank should prevent the shift registers and counters from being reloaded during H-Blank, allowing the sprite to be drawn as soon as rendering is re-enabled."},
+};
+static const AcCode e_p22_Frozen_OAM2_Increment[] = {
+    {'1',"Sprite Zero Hits should be working."},
+    {'2',"If the \"OAM2 Overflowed Flag\" is raised, the OAM2 Address cannot be incremented. Precise toggles of rendering can keep this flag raised during Sprite Fetch."},
+    {'3',"If the OAM2 address overflows for any reason, including the end of sprite fetch where the address is incremented on dot 321, the \"OAM2 Overflowed Flag\" is raised."},
+    {'4',"If the OAM2 Overflowed flag is not set, then Sprite Fetch should work as normal."},
+};
+static const AcCode e_p22_Misaligned_OAM2_Address[] = {
+    {'1',"Sprite Zero Hits should be working."},
+    {'2',"Reading from Address $2004 between dots 321 and 340 of a scanline should (under normal conditions) read from index 0 of OAM2."},
+    {'3',"If rendering is disabled temporarily during sprite fetch and quickly re-enabled, then the OAM2 Address did not increment while rendering was disabled, so reading from address $2004 between dots 321 and 340 of this scanline will now read from a different OAM2 address."},
+};
+static const AcTest p22[] = {
+    AC_TSTV("Sprites On Scanline 0", e_p22_Sprites_On_Scanline_0, ok_p22_Sprites_On_Scanline_0),
+    AC_TST("Stale Sprite Shift Registers", e_p22_Stale_Sprite_Shift_Registers),
+    AC_TST("Frozen OAM2 Increment", e_p22_Frozen_OAM2_Increment),
+    AC_TST("Misaligned OAM2 Address", e_p22_Misaligned_OAM2_Address),
 };
 
 // ===================== Page table =====================
-static const AcPage AC_PAGES[20] = {
+constexpr int AC_PAGE_COUNT = 22;
+static const AcPage AC_PAGES[AC_PAGE_COUNT] = {
     {"CPU Behavior", p1, (int)(sizeof(p1)/sizeof(p1[0]))},
     {"Addressing Mode Wraparound", p2, (int)(sizeof(p2)/sizeof(p2[0]))},
     {"Unofficial Instructions: SLO", p3, (int)(sizeof(p3)/sizeof(p3[0]))},
@@ -897,12 +969,14 @@ static const AcPage AC_PAGES[20] = {
     {"CPU Interrupts", p12, (int)(sizeof(p12)/sizeof(p12[0]))},
     {"APU Registers and DMA tests", p13, (int)(sizeof(p13)/sizeof(p13[0]))},
     {"APU Tests", p14, (int)(sizeof(p14)/sizeof(p14[0]))},
-    {"Power On State", p15, (int)(sizeof(p15)/sizeof(p15[0]))},
-    {"PPU Behavior", p16, (int)(sizeof(p16)/sizeof(p16[0]))},
-    {"PPU VBlank Timing", p17, (int)(sizeof(p17)/sizeof(p17[0]))},
-    {"Sprite Evaluation", p18, (int)(sizeof(p18)/sizeof(p18[0]))},
-    {"PPU Misc.", p19, (int)(sizeof(p19)/sizeof(p19[0]))},
-    {"CPU Behavior 2", p20, (int)(sizeof(p20)/sizeof(p20[0]))},
+    {"CPU Behavior 2", p15, (int)(sizeof(p15)/sizeof(p15[0]))},
+    {"Power On State", p16, (int)(sizeof(p16)/sizeof(p16[0]))},
+    {"PPU Behavior", p17, (int)(sizeof(p17)/sizeof(p17[0]))},
+    {"PPU VBlank Timing", p18, (int)(sizeof(p18)/sizeof(p18[0]))},
+    {"Sprite Evaluation", p19, (int)(sizeof(p19)/sizeof(p19[0]))},
+    {"PPU Misc.", p20, (int)(sizeof(p20)/sizeof(p20[0]))},
+    {"Advanced Background Evaluation", p21, (int)(sizeof(p21)/sizeof(p21[0]))},
+    {"Advanced Sprite Evaluation", p22, (int)(sizeof(p22)/sizeof(p22[0]))},
 };
 
 inline const char* acLookup(const AcCode* table, int n, char code) {

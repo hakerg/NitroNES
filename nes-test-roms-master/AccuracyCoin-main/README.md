@@ -3,7 +3,7 @@ AccuracyCoin is a large collection of NES accuracy tests on a single NROM cartri
 
 This ROM was designed for an NTSC console with an RP2A03G CPU and RP2C02G PPU. Some tests might be automatically skipped on hardware with a different revision.
 
-This ROM currently has 144 tests. These tests print "PASS" or "FAIL" on screen, and in the event of a failure, this ROM also provides an error code. In addition to those tests, this ROM also has 5 tests labeled "DRAW", which don't actually test for anything; rather, they simply print information on screen.
+This ROM currently has 147 tests. These tests print "PASS" or "FAIL" on screen, and in the event of a failure, this ROM also provides an error code. In addition to those tests, this ROM also has 5 tests labeled "DRAW", which don't actually test for anything; rather, they simply print information on screen.
 
 Here's an example of the menu in this ROM shown on an emulator failing a test, passing others, a few tests on screen haven't been run yet, and a test marked to be skipped. (The cursor is currently next to the "Dummy Read Cycles" test.)
 
@@ -238,15 +238,15 @@ For more information, I recommend reading the fully commented assembly code for 
   4: Reading from the controller port should have some bits that are open bus. These bits are different depending on the model of the console.  
 
 ### DMC DMA + OAM DMA
-  1: The DMC DMA timing in your emulator is off.  
+  1: The DMC DMA timing in your emulator is off with sample rate %1110.  
   2: The overlapping DMAs did not spend the correct number of CPU cycles.  
 
 ### Explicit DMA Abort
-  1: The DMC DMA timing in your emulator is off.  
+  1: The DMC DMA timing in your emulator is off with sample rate %1110.  
   2: The aborted DMAs did not spend the correct number of CPU cycles.  
 
 ### Implicit DMA Abort
-  1: The DMC DMA timing in your emulator is off.  
+  1: The DMC DMA timing in your emulator is off with sample rate %1110.  
   2: The aborted DMAs did not spend the correct number of CPU cycles.  
   3: The 1-cycle DMA should not get delayed by a write cycle, rather it just shouldn't occur in that case.  
   4: If the sample was set to keep looping, the DMC DMA timing in your emulator is off.  
@@ -306,7 +306,7 @@ For more information, I recommend reading the fully commented assembly code for 
   4: The IRQ flag should not be set when the APU frame counter is in the 5-step mode, and the IRQ flag is disabled.  
   5: Reading the IRQ flag should clear the IRQ flag.  
   6: The IRQ flag should be cleared when the APU transitions from a "put" cycle to a "get" cycle.  
-  7: The IRQ flag should not be cleared yet the APU transitions from a "get" cycle to a "put" cycle.  
+  7: The IRQ flag should not be cleared yet when the APU transitions from a "get" cycle to a "put" cycle.  
   8: Changing the frame counter to 5-step mode after the flag was set should not clear the flag.  
   9: Disabling the IRQ flag should clear the IRQ flag.  
   A: The IRQ flag was enabled too early. (writing to $4017 on a "put" cycle.)  
@@ -394,7 +394,7 @@ For more information, I recommend reading the fully commented assembly code for 
 
 ### Instruction Timing
   1: The DMA should update the data bus.  
-  2: The DMA timing is not accurate enough to test this.  
+  2: The DMC DMA timing in your emulator is off with sample rate %1110.  
   3: JSR should take 6 CPU cycles.  
   4: RTS should take 6 CPU cycles.  
   5: BRK should take 7 CPU cycles.  
@@ -468,14 +468,48 @@ For more information, I recommend reading the fully commented assembly code for 
 
 ### JSR Edge Cases
   1: Your emulator pushed the wrong value for the return address.  
-  2: JSR should push the return address to the stack between reading the first and second operand.
+  2: JSR should push the return address to the stack between reading the first and second operand.  
   3: Your emulator has incorrect open bus emulation.  
   4: JSR should leave the value of the second operand on the data bus.  
 
 ### Internal Data Bus
   1: Reading from open bus should work correctly when crossing a page boundary. DMC DMA Timing should be correct.  
   2: The DMC DMA Bus Conflict with $4015 cannot affect the internal data bus.  
-  2: Reads from $4015 only update the internal data bus and cannot affect the external data bus.  
+  3: Reads from $4015 only update the internal data bus and cannot affect the external data bus.  
+
+### DMA Landing on Write
+  1: Open bus should not always read 00.  
+  2: The DMC DMA should update the data bus, or your DMC DMA timing is incorrect.  
+  3: PPU IO Registers should have mirrors from $2008 through $3FFF.  
+  4: The DMC DMA cannot occur on a CPU Write cycle, and should instead be delayed until the next CPU Read cycle.  
+  5: If the DMC DMA begins on an APU Get cycle, the DMC DMA is 1 cycle shorter than usual.  
+  6: If the DMC DMA would land on two consecutive write cycles, it gets delayed by 2 cycles and then lasts the usual 4 CPU cycles.  
+  7: If the write to $4015 occurs on an APU Get cycle, the Load DMA should occur after 4 CPU cycles.  
+  8: If the write to $4015 occurs on an APU Put cycle, the Load DMA should occur after 3 CPU cycles.  
+  9: Load DMAs also should not be able to halt the CPU on write cycles.  
+  A: Load DMAs that get delayed by 1 cycle should halt the CPU for 4 cycles.  
+
+### DMC Reload Timing
+  1: Writing to $4010 as the DMC timer resets should cause the timer to reload using the new value.  
+
+### DMC Playback Rate
+  1: The DMA should update the data bus.  
+  2: Sample rate %0000 should take 3424 CPU cycles before the DMC DMA occurs.  
+  3: Sample rate %0001 should take 3040 CPU cycles before the DMC DMA occurs.  
+  4: Sample rate %0010 should take 2720 CPU cycles before the DMC DMA occurs.  
+  5: Sample rate %0011 should take 2560 CPU cycles before the DMC DMA occurs.  
+  6: Sample rate %0100 should take 2288 CPU cycles before the DMC DMA occurs.  
+  7: Sample rate %0101 should take 2032 CPU cycles before the DMC DMA occurs.  
+  8: Sample rate %0110 should take 1808 CPU cycles before the DMC DMA occurs.  
+  9: Sample rate %0111 should take 1712 CPU cycles before the DMC DMA occurs.  
+  A: Sample rate %1000 should take 1520 CPU cycles before the DMC DMA occurs.  
+  B: Sample rate %1001 should take 1280 CPU cycles before the DMC DMA occurs.  
+  C: Sample rate %1010 should take 1136 CPU cycles before the DMC DMA occurs.  
+  D: Sample rate %1011 should take 1024 CPU cycles before the DMC DMA occurs.  
+  E: Sample rate %1100 should take 848 CPU cycles before the DMC DMA occurs.  
+  F: Sample rate %1101 should take 672 CPU cycles before the DMC DMA occurs.  
+  G: Sample rate %1110 should take 576 CPU cycles before the DMC DMA occurs.  
+  H: Sample rate %1111 should take 432 CPU cycles before the DMC DMA occurs.  
 
 ## Page 16: Power On State
 
@@ -563,11 +597,11 @@ or
   1: PPU registers should be mirrored through $3FFF.  
 
 ### PPU Register Open Bus
-  1: Reading from a write-only register PPU should return the most recently written value to the PPU data bus.  
-  2: All PPU Registers should update the PPU data bus when written.  
-  3: Bits 0 through 4 when reading from address $2002 should read the PPU data bus.  
-  4: Reads from $2002 should update the upper 3 bits of the ppu data bus.  
-  5: The PPU data bus value should decay before 1 second passes.  
+  1: Reading from a write-only register PPU should return the most recently written value to the PPU IO bus.  
+  2: All PPU Registers should update the PPU IO bus when written.  
+  3: Bits 0 through 4 when reading from address $2002 should read the PPU IO bus.  
+  4: Reads from $2002 should update the upper 3 bits of the PPU IO bus.  
+  5: The PPU IO bus value should decay before 1 second passes.  
 
 ### PPU Read Buffer
   1: Reading from the PPU register at $2007 is not working at all in this emulator.  
@@ -804,6 +838,10 @@ Some tests have multiple acceptable behaviors that are tested for in this ROM. T
   1: The controller was read the way a US-released NES / AV Famicom should read controllers.  
   2: The controller was read the way a Famicom should read controllers.  
 
+### DMA Landing on Write
+  1: The DMC Load DMA occurred after 2 APU cycles. (The common behavior)  
+  2: The DMC Load DMA occurred after 3 APU cycles. (The uncommon behavior)  
+  
 ### PPU Read Buffer
   E: The Picture Processing Unit behaved like revision E or earlier.  
   G: The Picture Processing Unit behaved like revision G or earlier.  

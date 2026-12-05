@@ -19,7 +19,7 @@ constexpr int FRAMES_BOOT    = 5  * 60;   // wait 5 seconds
 constexpr int FRAMES_RUNNING = 120 * 60;  // wait 2 minutes for all tests
 
 // Table geometry on nametable 0 (see AccuracyCoin.asm result drawing).
-constexpr int PAGE_COUNT      = 20;
+constexpr int PAGE_COUNT      = AC_PAGE_COUNT;
 constexpr int MAX_TESTS       = 10;
 constexpr int COL_FIRST       = 6;   // page p -> column 6 + p
 constexpr int ROW_FIRST       = 8;   // test t -> row 8 + t

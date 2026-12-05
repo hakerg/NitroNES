@@ -49,10 +49,7 @@ menuCursorYPos = $16
 menuHeight = $17
 controller = $18
 controller_New = $19
-JSRFromRAM = $1A
-JSRFromRAM1 = $1B
-JSRFromRAM2 = $1C
-JSRFromRAM3 = $1D
+testAddressPointer = $1A
 
 TestResultPointer = $1E
 
@@ -85,7 +82,7 @@ PostAllPassTally = $38
 PrintDecimalTensCheck = $39
 result_VblankSync_PreTest = $3A
 DebugMode = $3B
-IncorrectReturnAddressOffset = $3C
+rtsOff = $3C
 AllTestMenuTestNameOffsetLo = $3D
 AllTestMenuTestNameOffsetHi = $3E
 AllTestMenuTotalSkipped = $3F
@@ -93,7 +90,6 @@ AllTestMenuTotalSkipped = $3F
 Reserved_41 = $41 ; Used in the Implied Dummy Reads. It's probably best we never actually use this.
 
 PostDMACyclesUntilTestInstruction = 13
-
 
 Test_ZeroPageReserved = $50 ; through $5F
 Test_ZeroPageReserved2 = $60 ; through $6F (rarely used, but let's still avoid putting engine stuff here.)
@@ -320,6 +316,10 @@ result_FrozenOAM2Inc = $493
 result_MisalignedOAMDMA = $494
 result_MisalignedOAM2Addr = $495
 
+result_DMALandingOnWrite = $496
+result_DMCReloadTiming = $497
+result_DMCPlaybackRate = $498
+
 result_DrawTest = $03FF	; page 3 omits the test from the all-test-result-table.
 
 ;$500 is dedicated to RAM needed for tests.
@@ -418,7 +418,7 @@ PostResetFlagTest:
 	JSR VerifyJSRBehavior
 	JSR ClearNametable
 	LDA #$5A
-	STA PowerOn_MagicNumber ; At this point, let's write out magic number to RAM, indicating that any reset after this point is a warm boot.
+	STA PowerOn_MagicNumber ; At this point, let's write our magic number to RAM, indicating that any reset after this point is a warm boot.
 							; So now if the reset button is pressed, we skip writing to the results of TEST_PowerOnState_CPU_Registers, and skip running the PPU reset flag test.
 							; I guess that means you could hit the reset button at any point before this to ruin the results of those tests.
 							; I'm not sure why you would do that though...
@@ -427,8 +427,7 @@ ReloadMainMenu: ; There's an option to run every test in the ROM, and it draws a
 	; This can help inform you of specifically where your emulator hangs.
 	INC <Debug_EC ; 00 -> 01
 	JSR ClearPage2 ; Page 2 is used for OAM.
-	LDA #02
-	STA $4014 ; Set up OAM
+	JSR OAMDMAWithPage2
 	
 	LDA #0
 	STA <dontSetPointer
@@ -487,10 +486,6 @@ VerifyJSRBehavior:
 	STA <$03
 	INC <Debug_EC ; 02 -> 03
 	JSR $0000 ; Verify return addresses pushed by JSR are correct.	
-	LDA #$20
-	STA <JSRFromRAM
-	LDA #$60
-	STA <JSRFromRAM3
 	RTS
 ;;;;;;;
 	
@@ -531,6 +526,31 @@ table .macro
 	.word \3
 	.word \4
 	.endm
+	
+	; This is just an absurd byte-saving measure where I substitute the word "absolute" for a single character in the ROM.
+tblf1 .macro
+	.byte \1
+	.byte \2
+	.byte \3
+	.word \4
+	.word \5
+	.endm
+	
+	; This is just an absurd byte-saving measure where I substitute the word "absolute" for a single character in the ROM, but then I need to add a ",X" afterwards.
+tblf2 .macro
+	.byte \1
+	.byte \2
+	.byte \3
+	.byte \4
+	.word \5
+	.word \6
+	.endm
+
+str_Indirect = $F0
+str_ZeroPage = $F1
+str_Absolute = $F2
+str_Immediate = $F3
+str_UnofficialInstructions = $F4
 
 TestPages:	; I just made this label for ease of searching.
 
@@ -560,113 +580,121 @@ Suite_CPUInstructions:
 	
 	;; Unofficial Instructions: SLO ;;
 Suite_UnofficialOps_SLO:
-	.byte "Unofficial Instructions: SLO", $FF
-	table "$03   SLO indirect,X", $FF, result_UnOp_SLO_03, TEST_SLO_03
-	table "$07   SLO zeropage",   $FF, result_UnOp_SLO_07, TEST_SLO_07
-	table "$0F   SLO absolute",   $FF, result_UnOp_SLO_0F, TEST_SLO_0F
-	table "$13   SLO indirect,Y", $FF, result_UnOp_SLO_13, TEST_SLO_13
-	table "$17   SLO zeropage,X", $FF, result_UnOp_SLO_17, TEST_SLO_17
-	table "$1B   SLO absolute,Y", $FF, result_UnOp_SLO_1B, TEST_SLO_1B
-	table "$1F   SLO absolute,X", $FF, result_UnOp_SLO_1F, TEST_SLO_1F
+	.byte str_UnofficialInstructions
+	.byte "SLO", $FF
+	tblf2 "$03   SLO", str_Indirect, ",X", $FF, result_UnOp_SLO_03, TEST_SLO_03
+	tblf1 "$07   SLO", str_ZeroPage,       $FF, result_UnOp_SLO_07, TEST_SLO_07
+	tblf1 "$0F   SLO", str_Absolute,       $FF, result_UnOp_SLO_0F, TEST_SLO_0F
+	tblf2 "$13   SLO", str_Indirect, ",Y", $FF, result_UnOp_SLO_13, TEST_SLO_13
+	tblf2 "$17   SLO", str_ZeroPage, ",X", $FF, result_UnOp_SLO_17, TEST_SLO_17
+	tblf2 "$1B   SLO", str_Absolute, ",Y", $FF, result_UnOp_SLO_1B, TEST_SLO_1B
+	tblf2 "$1F   SLO", str_Absolute, ",X", $FF, result_UnOp_SLO_1F, TEST_SLO_1F
 	.byte $FF
 	
 	;; Unofficial Instructions: RLA ;;
 Suite_UnofficialOps_RLA:
-	.byte "Unofficial Instructions: RLA", $FF
-	table "$23   RLA indirect,X", $FF, result_UnOp_RLA_23, TEST_RLA_23
-	table "$27   RLA zeropage",   $FF, result_UnOp_RLA_27, TEST_RLA_27
-	table "$2F   RLA absolute",   $FF, result_UnOp_RLA_2F, TEST_RLA_2F
-	table "$33   RLA indirect,Y", $FF, result_UnOp_RLA_33, TEST_RLA_33
-	table "$37   RLA zeropage,X", $FF, result_UnOp_RLA_37, TEST_RLA_37
-	table "$3B   RLA absolute,Y", $FF, result_UnOp_RLA_3B, TEST_RLA_3B
-	table "$3F   RLA absolute,X", $FF, result_UnOp_RLA_3F, TEST_RLA_3F
+	.byte str_UnofficialInstructions
+	.byte "RLA", $FF
+	tblf2 "$23   RLA", str_Indirect, ",X", $FF, result_UnOp_RLA_23, TEST_RLA_23
+	tblf1 "$27   RLA", str_ZeroPage,       $FF, result_UnOp_RLA_27, TEST_RLA_27
+	tblf1 "$2F   RLA", str_Absolute,       $FF, result_UnOp_RLA_2F, TEST_RLA_2F
+	tblf2 "$33   RLA", str_Indirect, ",Y", $FF, result_UnOp_RLA_33, TEST_RLA_33
+	tblf2 "$37   RLA", str_ZeroPage, ",X", $FF, result_UnOp_RLA_37, TEST_RLA_37
+	tblf2 "$3B   RLA", str_Absolute, ",Y", $FF, result_UnOp_RLA_3B, TEST_RLA_3B
+	tblf2 "$3F   RLA", str_Absolute, ",X", $FF, result_UnOp_RLA_3F, TEST_RLA_3F
 	.byte $FF
 	
 	;; Unofficial Instructions: SRE ;;
 Suite_UnofficialOps_SRE:
-	.byte "Unofficial Instructions: SRE", $FF
-	table "$43   SRE indirect,X", $FF, result_UnOp_SRE_43, TEST_SRE_43
-	table "$47   SRE zeropage",   $FF, result_UnOp_SRE_47, TEST_SRE_47
-	table "$4F   SRE absolute",   $FF, result_UnOp_SRE_4F, TEST_SRE_4F
-	table "$53   SRE indirect,Y", $FF, result_UnOp_SRE_53, TEST_SRE_53
-	table "$57   SRE zeropage,X", $FF, result_UnOp_SRE_57, TEST_SRE_57
-	table "$5B   SRE absolute,Y", $FF, result_UnOp_SRE_5B, TEST_SRE_5B
-	table "$5F   SRE absolute,X", $FF, result_UnOp_SRE_5F, TEST_SRE_5F
+	.byte str_UnofficialInstructions
+	.byte "SRE", $FF
+	tblf2 "$43   SRE", str_Indirect, ",X", $FF, result_UnOp_SRE_43, TEST_SRE_43
+	tblf1 "$47   SRE", str_ZeroPage,       $FF, result_UnOp_SRE_47, TEST_SRE_47
+	tblf1 "$4F   SRE", str_Absolute,       $FF, result_UnOp_SRE_4F, TEST_SRE_4F
+	tblf2 "$53   SRE", str_Indirect, ",Y", $FF, result_UnOp_SRE_53, TEST_SRE_53
+	tblf2 "$57   SRE", str_ZeroPage, ",X", $FF, result_UnOp_SRE_57, TEST_SRE_57
+	tblf2 "$5B   SRE", str_Absolute, ",Y", $FF, result_UnOp_SRE_5B, TEST_SRE_5B
+	tblf2 "$5F   SRE", str_Absolute, ",X", $FF, result_UnOp_SRE_5F, TEST_SRE_5F
 	.byte $FF
 	
 	;; Unofficial Instructions: RRA ;;
 Suite_UnofficialOps_RRA:
-	.byte "Unofficial Instructions: RRA", $FF
-	table "$63   RRA indirect,X", $FF, result_UnOp_RRA_63, TEST_RRA_63
-	table "$67   RRA zeropage",   $FF, result_UnOp_RRA_67, TEST_RRA_67
-	table "$6F   RRA absolute",   $FF, result_UnOp_RRA_6F, TEST_RRA_6F
-	table "$73   RRA indirect,Y", $FF, result_UnOp_RRA_73, TEST_RRA_73
-	table "$77   RRA zeropage,X", $FF, result_UnOp_RRA_77, TEST_RRA_77
-	table "$7B   RRA absolute,Y", $FF, result_UnOp_RRA_7B, TEST_RRA_7B
-	table "$7F   RRA absolute,X", $FF, result_UnOp_RRA_7F, TEST_RRA_7F
+	.byte str_UnofficialInstructions
+	.byte "RRA", $FF
+	tblf2 "$63   RRA", str_Indirect, ",X", $FF, result_UnOp_RRA_63, TEST_RRA_63
+	tblf1 "$67   RRA", str_ZeroPage,       $FF, result_UnOp_RRA_67, TEST_RRA_67
+	tblf1 "$6F   RRA", str_Absolute,       $FF, result_UnOp_RRA_6F, TEST_RRA_6F
+	tblf2 "$73   RRA", str_Indirect, ",Y", $FF, result_UnOp_RRA_73, TEST_RRA_73
+	tblf2 "$77   RRA", str_ZeroPage, ",X", $FF, result_UnOp_RRA_77, TEST_RRA_77
+	tblf2 "$7B   RRA", str_Absolute, ",Y", $FF, result_UnOp_RRA_7B, TEST_RRA_7B
+	tblf2 "$7F   RRA", str_Absolute, ",X", $FF, result_UnOp_RRA_7F, TEST_RRA_7F
 	.byte $FF
 	
 	;; Unofficial Instructions: .AX ;;
 Suite_UnofficialOps__AX:
-	.byte "Unofficial Instructions: *AX", $FF
-	table "$83   SAX indirect,X", $FF, result_UnOp_SAX_83, TEST_SAX_83
-	table "$87   SAX zeropage",   $FF, result_UnOp_SAX_87, TEST_SAX_87
-	table "$8F   SAX absolute",   $FF, result_UnOp_SAX_8F, TEST_SAX_8F
-	table "$97   SAX zeropage,Y", $FF, result_UnOp_SAX_97, TEST_SAX_97
-	table "$A3   LAX indirect,X", $FF, result_UnOp_LAX_A3, TEST_LAX_A3
-	table "$A7   LAX zeropage",   $FF, result_UnOp_LAX_A7, TEST_LAX_A7
-	table "$AF   LAX absolute",   $FF, result_UnOp_LAX_AF, TEST_LAX_AF
-	table "$B3   LAX indirect,Y", $FF, result_UnOp_LAX_B3, TEST_LAX_B3
-	table "$B7   LAX zeropage,Y", $FF, result_UnOp_LAX_B7, TEST_LAX_B7
-	table "$BF   LAX absolute,Y", $FF, result_UnOp_LAX_BF, TEST_LAX_BF
+	.byte str_UnofficialInstructions
+	.byte "*AX", $FF
+	tblf2 "$83   SAX", str_Indirect, ",X", $FF, result_UnOp_SAX_83, TEST_SAX_83
+	tblf1 "$87   SAX", str_ZeroPage,       $FF, result_UnOp_SAX_87, TEST_SAX_87
+	tblf1 "$8F   SAX", str_Absolute,       $FF, result_UnOp_SAX_8F, TEST_SAX_8F
+	tblf2 "$97   SAX", str_ZeroPage, ",Y", $FF, result_UnOp_SAX_97, TEST_SAX_97
+	tblf2 "$A3   LAX", str_Indirect, ",X", $FF, result_UnOp_LAX_A3, TEST_LAX_A3
+	tblf1 "$A7   LAX", str_ZeroPage,       $FF, result_UnOp_LAX_A7, TEST_LAX_A7
+	tblf1 "$AF   LAX", str_Absolute,       $FF, result_UnOp_LAX_AF, TEST_LAX_AF
+	tblf2 "$B3   LAX", str_Indirect, ",Y", $FF, result_UnOp_LAX_B3, TEST_LAX_B3
+	tblf2 "$B7   LAX", str_ZeroPage, ",Y", $FF, result_UnOp_LAX_B7, TEST_LAX_B7
+	tblf2 "$BF   LAX", str_Absolute, ",Y", $FF, result_UnOp_LAX_BF, TEST_LAX_BF
 	.byte $FF
 	
 	;; Unofficial Instructions: DCP ;;
 Suite_UnofficialOps_DCP:
-	.byte "Unofficial Instructions: DCP", $FF
-	table "$C3   DCP indirect,X", $FF, result_UnOp_DCP_C3, TEST_DCP_C3
-	table "$C7   DCP zeropage",   $FF, result_UnOp_DCP_C7, TEST_DCP_C7
-	table "$CF   DCP absolute",   $FF, result_UnOp_DCP_CF, TEST_DCP_CF
-	table "$D3   DCP indirect,Y", $FF, result_UnOp_DCP_D3, TEST_DCP_D3
-	table "$D7   DCP zeropage,X", $FF, result_UnOp_DCP_D7, TEST_DCP_D7
-	table "$DB   DCP absolute,Y", $FF, result_UnOp_DCP_DB, TEST_DCP_DB
-	table "$DF   DCP absolute,X", $FF, result_UnOp_DCP_DF, TEST_DCP_DF
+	.byte str_UnofficialInstructions
+	.byte "DCP", $FF
+	tblf2 "$C3   DCP", str_Indirect, ",X", $FF, result_UnOp_DCP_C3, TEST_DCP_C3
+	tblf1 "$C7   DCP", str_ZeroPage,       $FF, result_UnOp_DCP_C7, TEST_DCP_C7
+	tblf1 "$CF   DCP", str_Absolute,       $FF, result_UnOp_DCP_CF, TEST_DCP_CF
+	tblf2 "$D3   DCP", str_Indirect, ",Y", $FF, result_UnOp_DCP_D3, TEST_DCP_D3
+	tblf2 "$D7   DCP", str_ZeroPage, ",X", $FF, result_UnOp_DCP_D7, TEST_DCP_D7
+	tblf2 "$DB   DCP", str_Absolute, ",Y", $FF, result_UnOp_DCP_DB, TEST_DCP_DB
+	tblf2 "$DF   DCP", str_Absolute, ",X", $FF, result_UnOp_DCP_DF, TEST_DCP_DF
 	.byte $FF
 	
 	;; Unofficial Instructions: ISC ;;
 Suite_UnofficialOps_ISC:
-	.byte "Unofficial Instructions: ISC", $FF
-	table "$E3   ISC indirect,X", $FF, result_UnOp_ISC_E3, TEST_ISC_E3
-	table "$E7   ISC zeropage",   $FF, result_UnOp_ISC_E7, TEST_ISC_E7
-	table "$EF   ISC absolute",   $FF, result_UnOp_ISC_EF, TEST_ISC_EF
-	table "$F3   ISC indirect,Y", $FF, result_UnOp_ISC_F3, TEST_ISC_F3
-	table "$F7   ISC zeropage,X", $FF, result_UnOp_ISC_F7, TEST_ISC_F7
-	table "$FB   ISC absolute,Y", $FF, result_UnOp_ISC_FB, TEST_ISC_FB
-	table "$FF   ISC absolute,X", $FF, result_UnOp_ISC_FF, TEST_ISC_FF
+	.byte str_UnofficialInstructions
+	.byte "ISC", $FF
+	tblf2 "$E3   ISC", str_Indirect, ",X", $FF, result_UnOp_ISC_E3, TEST_ISC_E3
+	tblf1 "$E7   ISC", str_ZeroPage,       $FF, result_UnOp_ISC_E7, TEST_ISC_E7
+	tblf1 "$EF   ISC", str_Absolute,       $FF, result_UnOp_ISC_EF, TEST_ISC_EF
+	tblf2 "$F3   ISC", str_Indirect, ",Y", $FF, result_UnOp_ISC_F3, TEST_ISC_F3
+	tblf2 "$F7   ISC", str_ZeroPage, ",X", $FF, result_UnOp_ISC_F7, TEST_ISC_F7
+	tblf2 "$FB   ISC", str_Absolute, ",Y", $FF, result_UnOp_ISC_FB, TEST_ISC_FB
+	tblf2 "$FF   ISC", str_Absolute, ",X", $FF, result_UnOp_ISC_FF, TEST_ISC_FF
 	.byte $FF
 	
 	;; Unofficial Instructions: SH_ ;;
 Suite_UnofficialOps_SH_:
-	.byte "Unofficial Instructions: SH*", $FF
-	table "$93   SHA indirect,Y", $FF, result_UnOp_SHA_93, TEST_SHA_93
-	table "$9F   SHA absolute,Y", $FF, result_UnOp_SHA_9F, TEST_SHA_9F
-	table "$9B   SHS absolute,Y", $FF, result_UnOp_SHS_9B, TEST_SHS_9B
-	table "$9C   SHY absolute,X", $FF, result_UnOp_SHY_9C, TEST_SHY_9C
-	table "$9E   SHX absolute,Y", $FF, result_UnOp_SHX_9E, TEST_SHX_9E
-	table "$BB   LAE absolute,Y", $FF, result_UnOp_LAE_BB, TEST_LAE_BB
+	.byte str_UnofficialInstructions
+	.byte "SH*", $FF
+	tblf2 "$93   SHA", str_Indirect, ",Y", $FF, result_UnOp_SHA_93, TEST_SHA_93
+	tblf2 "$9F   SHA", str_Absolute, ",Y", $FF, result_UnOp_SHA_9F, TEST_SHA_9F
+	tblf2 "$9B   SHS", str_Absolute, ",Y", $FF, result_UnOp_SHS_9B, TEST_SHS_9B
+	tblf2 "$9C   SHY", str_Absolute, ",X", $FF, result_UnOp_SHY_9C, TEST_SHY_9C
+	tblf2 "$9E   SHX", str_Absolute, ",Y", $FF, result_UnOp_SHX_9E, TEST_SHX_9E
+	tblf2 "$BB   LAE", str_Absolute, ",Y", $FF, result_UnOp_LAE_BB, TEST_LAE_BB
 	.byte $FF
 	
 	;; Unofficial Instructions: The Immediate group ;;
 Suite_UnofficialOps_Immediates:
 	.byte "Unofficial Immediates", $FF
-	table "$0B   ANC Immediate", $FF, result_UnOp_ANC_0B, TEST_ANC_0B
-	table "$2B   ANC Immediate", $FF, result_UnOp_ANC_2B, TEST_ANC_2B
-	table "$4B   ASR Immediate", $FF, result_UnOp_ASR_4B, TEST_ASR_4B
-	table "$6B   ARR Immediate", $FF, result_UnOp_ARR_6B, TEST_ARR_6B
-	table "$8B   ANE Immediate", $FF, result_UnOp_ANE_8B, TEST_ANE_8B
-	table "$AB   LXA Immediate", $FF, result_UnOp_LXA_AB, TEST_LXA_AB
-	table "$CB   AXS Immediate", $FF, result_UnOp_AXS_CB, TEST_AXS_CB
-	table "$EB   SBC Immediate", $FF, result_UnOp_SBC_EB, TEST_SBC_EB
+	tblf1 "$0B   ANC", str_Immediate, $FF, result_UnOp_ANC_0B, TEST_ANC_0B
+	tblf1 "$2B   ANC", str_Immediate, $FF, result_UnOp_ANC_2B, TEST_ANC_2B
+	tblf1 "$4B   ASR", str_Immediate, $FF, result_UnOp_ASR_4B, TEST_ASR_4B
+	tblf1 "$6B   ARR", str_Immediate, $FF, result_UnOp_ARR_6B, TEST_ARR_6B
+	tblf1 "$8B   ANE", str_Immediate, $FF, result_UnOp_ANE_8B, TEST_ANE_8B
+	tblf1 "$AB   LXA", str_Immediate, $FF, result_UnOp_LXA_AB, TEST_LXA_AB
+	tblf1 "$CB   AXS", str_Immediate, $FF, result_UnOp_AXS_CB, TEST_AXS_CB
+	tblf1 "$EB   SBC", str_Immediate, $FF, result_UnOp_SBC_EB, TEST_SBC_EB
 	.byte $FF
 	
 	;; CPU Interrupts ;;
@@ -706,13 +734,17 @@ Suite_APUTiming:
 	table "Controller Clocking",      $FF, result_ControllerClocking,     TEST_ControllerClocking
 	.byte $FF
 
+	;; CPU Behavior 2 ;;
 Suite_CPUBehavior2:
 	.byte "CPU Behavior 2", $FF
-	table "Instruction Timing", 	 $FF, result_InstructionTiming, TEST_InstructionTiming
-	table "Implied Dummy Reads",	 $FF, result_ImpliedDummyRead,  TEST_ImpliedDummyRead
-	table "Branch Dummy Reads", 	 $FF, result_BranchDummyRead,   TEST_BranchDummyRead
-	table "JSR Edge Cases",          $FF, result_JSREdgeCases,      TEST_JSREdgeCases
-	table "Internal Data Bus",       $FF, result_InternalDataBus,   TEST_InternalDataBus
+	table "Instruction Timing",   $FF, result_InstructionTiming, TEST_InstructionTiming
+	table "Implied Dummy Reads",  $FF, result_ImpliedDummyRead,  TEST_ImpliedDummyRead
+	table "Branch Dummy Reads",   $FF, result_BranchDummyRead,   TEST_BranchDummyRead
+	table "JSR Edge Cases",       $FF, result_JSREdgeCases,      TEST_JSREdgeCases
+	table "Internal Data Bus",    $FF, result_InternalDataBus,   TEST_InternalDataBus
+	table "DMA Landing on Write", $FF, result_DMALandingOnWrite, TEST_DMALandingOnWrite
+	table "DMC Reload Timing",    $FF, result_DMCReloadTiming,   TEST_DMCReloadTiming
+	table "DMC Playback Rate",    $FF, result_DMCPlaybackRate,   TEST_DMCPlaybackRate
 	.byte $FF
 
 	;; Power On State ;;
@@ -791,6 +823,7 @@ Suite_AdvancedSpriteEval:
 	table "Stale Sprite Shift Regs", $FF, result_StaleSpriteShiftRegs, TEST_StaleSpriteShiftRegs
 	table "Frozen OAM2 Increment",   $FF, result_FrozenOAM2Inc,        TEST_FrozenOAM2Inc
 	table "Misaligned OAM2 Address", $FF, result_MisalignedOAM2Addr,   TEST_MisalignedOAM2Addr
+
 	.byte $FF
 
 
@@ -1107,8 +1140,7 @@ AERROP_NoneSkipped:
 	LDA #$00
 	STA $2005
 	JSR WaitForVBlank
-	LDA #2
-	STA $4014
+	JSR OAMDMAWithPage2
 	JSR EnableRendering
 	JSR EnableNMI                 ; And enable the MNI.
 	RTS
@@ -1119,22 +1151,6 @@ AERROP_Attributes:
 	.byte $CC, $FF, $FF, $FF, $FF, $FF, $00, $00
 	.byte $0C, $0F, $0F, $0F, $0F, $0F
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-
-PressStartToContinue:
-	JSR ReadController1
-	LDA <controller_New
-	AND #$10
-	BEQ PressStartToContinue_End
-	JSR SetUpDefaultPalette
-	JSR DisableNMI
-	JSR DisableRendering
-	JSR ClearNametable
-	LDX #$EF ; Due to some tests modifying the stack pointer, it's convenient to put it at EF instead of FF.
-	TXS		 ; This prevents some tests where the resulting stack pointer is 00 from pushing data, and overwriting the bottom of the stack.
-	JMP ReloadMainMenu
-PressStartToContinue_End:
-	RTI
-;;;;;;;
 	
 PrintTestName:
 	TXA
@@ -1197,6 +1213,12 @@ AXYFS_IgnoreStackPointer:
 	STA <Test_UnOp_CPS
 AXYFS_IgnoreStackPointer_Done:
 	RTS
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;                 TESTS                   ;;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; I initially started writing tests at address $A000, but as I filled up more and more of the ROM, I needed to start using this space for tests too.
+; This is a fairly odd test to appear earliest in the ROM. It's a specific possible path that can be taken during the "SHS" opcode test.
 
 TEST_SHS_Behavior4_9B:
 	LDA #$9B
@@ -1335,7 +1357,7 @@ TEST_SHA_Behavior4:
 	LDA #High(DMASync_50MinusACyclesRemaining)
 	STA $0582	
 	LDA #$7
-	STA <initialSubTest	; The following test will give error codes, 7, 8, 9, A, B, and C. Error code 6 is probably the only one that will show up.
+	STA <initialSubTest	; The following test will give error codes, 7, 8, 9, A, B, and C. Error code 7 is probably the only one that will show up.
 	PLA
 	
 	JSR TEST_RunTest_AddrInitAXYFS
@@ -1432,6 +1454,7 @@ TEST_DMA_Plus_2002R__putSync:        ; Either way, we are now synced with a put 
 	BMI FAIL_DMA_Plus_2002R ; If the VBlank flag was set, you fail the test this time for real.
 	
 	;; END OF TEST ;;
+Print_3APUCycleText:
 	JSR Test_DMA_Plus_2002_Cleanup
 	JSR WaitForVBlank
 	LDA <RunningAllTests
@@ -1607,8 +1630,7 @@ TEST_Rendering2007Read:
 	JSR ResetScroll_2C00
 	
 	JSR WaitForVBlank
-	LDA #2
-	STA $4014
+	JSR OAMDMAWithPage2
 	
 	; We don't need the most precise timing for this.
 	; Simply read from $2007 at some point on a visible scanline.
@@ -1671,8 +1693,7 @@ TEST_BranchDummyRead:
 	JSR WaitForVBlank
 	JSR Clockslide_29780 ; Set the vblank flag. (This will hopefully persist until we JSR to $2000 in the next test.
 	
-	LDA #2
-	STA $4014 ; OAM DMA
+	JSR OAMDMAWithPage2 ; OAM DMA
 	STA $2002	
 	LDX $2004 ; OAM[0] = $60.
 	CMP #2
@@ -2669,13 +2690,13 @@ TEST_2007StressTest_Exit:
 	;
 	;;;;;;;;;;;
 	;
-	; S┌────┐Q
+	; R┌────┐Q
 	;  │ SR │
-	; R└────┘/Q
+	; S└────┘/Q
 	;
 	; This is an SR latch.
-	; If S is ever true, then Q is set to be false.
-	; If R is ever true, then Q is set to be true.
+	; If S is ever true, then Q is set to be true.
+	; If R is ever true, then Q is set to be false.
 	; The SR latch will hold its state until either S or R are true. 
 	; This means that S could be true for a very brief amount of time, and Q will be false until R is ever true.
 	; At which point, Q will be true until S is ever true.
@@ -2822,11 +2843,11 @@ TEST_2007StressTest_Exit:
 	;│ t0.1 │ 0 │ 0 │ 01010 │ false │ false │ ; M2 is low.
 	;│ t1.0 │ 0 │ 0 │ 11010 │ false │ false │
 	;│ t1.1 │ 0 │ 0 │ 10010 │ false │ false │
-	;│ t2.0 │ 0 │ 0 │ 10110 │ true  │ false │
-	;│ t2.1 │ 0 │ 1 │ 10100 │ true  │ false │
+	;│ t2.0 │ 0 │ 0 │ 10110 │ true  │ false │ ; ALE is true
+	;│ t2.1 │ 0 │ 1 │ 10100 │ true  │ false │ ; ALE is (still) true
 	;│ t3.0 │ 0 │ 1 │ 00101 │ false │ false │
-	;│ t3.1 │ 0 │ 1 │ 01101 │ false │ true  │
-	;│ t4.0 │ 0 │ 1 │ 01001 │ false │ true  │
+	;│ t3.1 │ 0 │ 1 │ 01101 │ false │ true  │ ; Write is true
+	;│ t4.0 │ 0 │ 1 │ 01001 │ false │ true  │ ; Write is (still) true.
 	;│ t4.1 │ 0 │ 1 │ 01011 │ false │ false │
 	;│ t5.0 │ 0 │ 1 │ 01010 │ false │ false │
 	;│ ...  │ 0 │ 1 │ 01010 │ false │ false │
@@ -2979,65 +3000,6 @@ TEST_2007StressTest_TimingLoop:
 	RTS
 ;;;;;;;
 
-TEST_2007StressTest_Key: ; This is every other byte from the data. Honestly a real shame half the bytes are affected by analogue behavior.
-	.byte $02, $C0, $46, $46, $03, $C0, $06, $06
-	.byte $04, $C1, $6C, $6C, $05, $C1, $60, $60
-	.byte $06, $C1, $60, $60, $07, $C1, $06, $06
-	.byte $08, $C2, $66, $66, $09, $C2, $66, $66
-	.byte $0A, $C2, $24, $24, $0B, $C2, $66, $66
-	.byte $0C, $C3, $66, $66, $0D, $C3, $64, $64
-	.byte $0E, $C3, $60, $60, $0F, $C3, $60, $60
-	.byte $10, $C4, $66, $66, $11, $C4, $66, $66
-	.byte $12, $C4, $18, $18, $13, $C4, $0C, $0C
-	.byte $14, $C5, $6C, $6C, $15, $C5, $60, $60
-	.byte $16, $C5, $76, $76, $17, $C5, $72, $72
-	.byte $18, $C6, $66, $66, $19, $C6, $7C, $7C
-	.byte $1A, $C6, $3C, $3C, $1B, $C6, $7C, $7C
-	.byte $1C, $C7, $3C, $3C, $1D, $C7, $7E, $7E
-	.byte $1E, $C7, $66, $66, $1F, $C7, $66, $66
-	.byte $00, $C0, $3C, $3C, $01, $C0, $18, $18
-	.byte $02, $00, $FF, $FF, $00, $00, $FF, $FF
-	.byte $00, $00, $FF, $FF, $00, $00, $FF, $FF
-	.byte $00, $00, $FF, $FF, $00, $00, $FF, $FF
-	.byte $00, $00, $FF, $FF, $00, $00, $FF, $FF
-	.byte $00, $C0, $66, $66, $01, $C0, $38, $38
-	.byte $02, $02
-
-TEST_APURegActivation_Finale:
-	LDA #0
-	STA $4015
-	; The controller ports might not have been visible by the OAM DMA, but did the controller ports get clocked?
-	; This used to be an error code, but different consoles behave differently, so let's just print if it did or not.
-	LDA #0
-	STA <dontSetPointer ; prep this, since we're drawing stuff.
-	LDA $4016
-	LDA $4016	; it is assumed the B button is not pressed during the test.
-	LSR A
-	BCS TEST_APURegActivation_ConflictClocked	
-	; And the controller ports were NOT clocked here!
-	LDA <RunningAllTests
-	BNE TEST_APURegActivation_Res1
-	JSR PrintTextCentered
-	.word $2350
-	.byte "OAM DMA Bus Conflict no Clock", $FF
-	JSR ResetScroll
-TEST_APURegActivation_Res1:
-	LDA #5 ; Success Code 1
-	RTS
-	
-TEST_APURegActivation_ConflictClocked:
-	; Bingo! Look at that. The controller ports *were* clocked, but did not appear in OAM!
-	LDA <RunningAllTests
-	BNE TEST_APURegActivation_Res2
-	JSR PrintTextCentered
-	.word $2350
-	.byte "OAM DMA Bus Conflict Clocks", $FF
-	JSR ResetScroll
-TEST_APURegActivation_Res2:
-	LDA #9 ; Success Code 2
-	RTS
-;;;;;;;
-
 FAIL_InternalDataBus1:
 	JMP TEST_Fail
 
@@ -3054,8 +3016,7 @@ TEST_StaleSpriteShiftRegs:
 
 	JSR SetUpSpriteZero           ; Prepare sprite zero with the following values:
 	.byte $05, $C5, $03, $FE      ; 1x8 pixel stripe, but it's placed at X=$FE.	
-	LDA #2                        ; 
-	STA $4014                     ; OAM DMA with page 2.
+	JSR OAMDMAWithPage2           ; OAM DMA with page 2.
 	
 	JSR WriteToPPUADDRWithByte    ; Put a box at $2C1F for the attempted sprite zero hit (that will fail)
 	.byte $2C, $1F                ; Address $2C1F (upper right corner of the screen.)
@@ -3086,8 +3047,7 @@ TEST_StaleSpriteShiftRegs:
 
 	JSR SetUpSpriteZero           ; Prepare sprite zero with the following values:
 	.byte $04, $C5, $03, $30      ; 1x8 pixel stripe, but it's placed at X=$30.	
-	LDA #2                        ; 
-	STA $4014                     ; OAM DMA with page 2.
+	JSR OAMDMAWithPage2           ; OAM DMA with page 2.
 
 	JSR Sync_ToLine0Dot1          ; sync the CPU to dot 1 of scanline 0.
 	JSR ClockslideFromWord        ; stall 562 CPU cycles. (stall until scanline 4 dot 322)
@@ -3106,8 +3066,7 @@ TEST_StaleSpriteShiftRegs:
 	
 	JSR SetUpSpriteZero           ; Prepare sprite zero with the following values:
 	.byte $03, $C5, $03, $FF      ; 1x8 pixel stripe, but it's placed at X=$FF.	
-	LDA #2                        ; 
-	STA $4014                     ; OAM DMA with page 2.
+	JSR OAMDMAWithPage2           ; OAM DMA with page 2.
 	
 	JSR WaitForVBLSpriteZeroHit   ; Wait for vblank and load A with $2002.6
 	BNE FAIL_StaleSpriteShiftRegs ; Fail the test if a sprite zero hit occurred here.
@@ -3180,15 +3139,419 @@ FAIL_StaleSpriteShiftRegs:
 
 
 
+WaitForFrameCounterIRQFlag:
+	LDA #$00               ;
+	STA $4017              ; Reset the APU Frame Counter
+	JSR ClockslideFromWord ; Wait for a while.
+	.word 30000            ;
+	RTS                    ;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+FAIL_DMALandingOnWrite1:             ;
+	JMP FAIL_AndDisableAudioChannels ;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+	;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+	;;; DMA Landing on Write ;;;
+	;;;;;;;;;;;;;;;;;;;;;;;;;;;;	
+TEST_DMALandingOnWrite:
+	;;; Test 1 [DMA Landing on Write]: Open bus should not always read 00 ;;;
+	LDA $4000                        ;
+	BEQ FAIL_DMALandingOnWrite1      ;
+                                     ; Don't bother updating the error code, since I need to use an STX to fix it after this anyway.
+
+	;;; Test 2 [DMA Landing on Write]: The DMC DMA can update the data bus when reading from open bus ;;;
+	JSR TEST_DMA_Plus_OpenBus        ;
+	LDX #2                           ; The DMA Plus Open Bus test increments the error code, so let's fix it real quick.
+	STX <ErrorCode                   ;
+	CMP #1                           ;
+	BNE FAIL_DMALandingOnWrite1      ;
+                                     ; Don't bother updating the error code, since I need to use an STX to fix it after this anyway.
+	
+	;;; Test 3 [DMA Landing on Write]: The PPU memory-mapped IO registers have working mirrors ;;;
+	JSR WaitForVBlank
+	JSR TEST_PPURegMirroring         ;
+	LDX #3                           ; The DMA Plus Open Bus test increments the error code, so let's fix it real quick.
+	STX <ErrorCode                   ;
+	CMP #1                           ;
+	BNE FAIL_DMALandingOnWrite1      ;
+	INC <ErrorCode                   ;
+
+	;;; Test 4 [DMA Landing on Write]: The DMC DMA cannot happen on a write cycle ;;;
+	; This test will verify two things:
+	; 1. The DMC DMA cannot occur on a write cycle.
+	; 2. If the DMC DMA is delayed due to a write cycle, then the get/put alignment is different, skipping a cycle of the DMA.
+	JSR WaitForFrameCounterIRQFlag   ; Wait for the APU Frame Counter IRQ flag
+	JSR DMASync_50CyclesRemaining    ;
+	LDA #$4F                         ; Loop this sample
+	STA $4010                        ;
+	JSR Clockslide_38                ;
+	LDA #$10                         ; Keep the DMC enabled.
+	STA $4015                        ; [Opcode] [Operand] [Operand] {WRITE}
+	; Surprise! The DMC DMA is delayed by a cycle! And check this out...
+	; [Get (halt)] [Put] [Get]
+	; And the DMA ends after just 3 cycles!
+	; That means the next DMC DMA is in 429 cycles
+	; In the meantime, let's check if the DMC DMA read from $4015
+	LDA $4015                        ;
+	AND #$40                         ; Filter for the frame counter IRQ flag.
+	BEQ FAIL_DMALandingOnWrite1      ; Fail the test if the flag is cleared
+	INC <ErrorCode                   ;
+	
+	;;; Test 5 [DMA Landing on Write]: The DMC DMA is shorter if starting on a Get cycle ;;;
+	JSR ClockslideFromWord           ;
+	.word 412                        ;
+	LDA $4000                        ;
+	BNE FAIL_DMALandingOnWrite1      ;
+	INC <ErrorCode                   ;
+	
+	;;; Test 6 [DMA Landing on Write]: If the DMC DMA would land on two consecutive write cycles, it gets delayed by 2 cycles and then takes 4 whole cycles ;;;
+	JSR DMASync_50CyclesRemaining    ;
+	LDA #$4F                         ; Loop this sample
+	STA $4010                        ;
+	JSR Clockslide_39                ;
+	INC $5000                        ; [Opcode] [Operand] [Operand] [Read] {WRITE} {WRITE}
+	                                 ; [Put (halt)] [Get (halt)] [Put] [Get]
+	JSR ClockslideFromWord           ;
+	.word 425                        ;
+	LDA $4000                        ;
+	BNE FAIL_DMALandingOnWrite1      ;
+	INC <ErrorCode                   ;
+	
+	;;; Test 7 [DMA Landing on Write]: Load DMAs can have a 4 cycle delay ;;;
+	; NOTE: Some CPU's have been seen to take an extra APU cycle for the Load DMA to occur.
+	; If you fail this error code, we'll try again with the additional APU cycle.
+	LDA #$0                          ;
+	STA $4015                        ;
+	JSR Clockslide_1000              ;
+	STA $4014                        ;
+	LDA <$00                         ; [get] [put] [get]
+	LDA #$10                         ; [put] [get]
+	STA $4015                        ; [put] [get] [put] [GET]
+	LDA $4000                        ; [put] [get] [put] [DMC DMA (get)]
+	BNE FAIL_DMALandingOnWrite4Delay ;
+	INC <ErrorCode                   ;
+
+	;;; Test 8 [DMA Landing on Write]: Load DMAs can have a 3 cycle delay ;;;
+	LDA #0                           ;
+	STA $4015                        ; disable DMC
+	; The idea:
+	; write to $4015 while the PC is at $3FFF
+	; Then read $A5 from $3FFF running LDA <$A5, reading the value $E8
+	; Then the load DMA should run overwriting the data bus with $00 instead of letting INX run.
+	; Then we check if X != 0
+	
+	JSR SetBRKRoutineFromWord        ;
+	.word TEST_DMALandingOnWrite_BRK ;
+	
+	JSR WaitForVBlank                ;
+	
+	LDA #$A5                         ;
+	JSR SetPPUReadBufferToA          ;
+	JSR ResetScroll                  ;
+	
+	LDA <$81                         ; Make a copy of these values on the zero page, since we need to use these addresses for the open bus tomfoolery.
+	STA <$00                         ;
+	LDA <$82                         ;
+	STA <$01                         ;
+	LDA <$A5                         ;
+	STA <$02                         ;
+	
+	LDA #$15                         ;
+	STA <$81                         ;
+	LDA #$40                         ;
+	STA <$82                         ;
+	LDA #$E8                         ;
+	STA <$A5                         ;
+	
+	STA $4014                        ; Use an OAM DMA to sync to a get cycle.
+	; Get cycle.
+	
+	LDA #$81                         ;
+	STA $2002                        ; Set the PPU io bus to #$81
+	
+	LDY #0                           ;
+	LDX #0                           ;
+	LDA #$10                         ;
+	JMP $3FFD                        ;
+	; STA ($81), Y (Write $10 to $4015)
+	; LDA <$A5 (Data bus = $E8)
+	
+FAIL_DMALandingOnWrite4Delay:        ; If you failed this specific test, then it's possible you are running this on a console revision that takes an extra APU cycle before the load DMA occurs.
+	JMP TEST_DMALandingOnWrite6Delay ; Let's run the rest of the error codes under that assumption.
+
+TEST_DMALandingOnWrite_BRK:
+
+	PLA
+	PLA
+	PLA
+
+	LDA <$00                         ; Fix the zero page RAM we modified.
+	STA <$81                         ;
+	LDA <$01                         ;
+	STA <$82                         ;
+	LDA <$02                         ;
+	STA <$A5                         ;
+
+	CPX #$00                         ;
+	BNE FAIL_DMALandingOnWrite       ;
+	INC <ErrorCode                   ;
+	
+	;;; Test 9 [DMA Landing on Write]: Load DMAs also cannot land on write cycles ;;;
+	LDA #0                           ;
+	STA $4015                        ; disable DMC
+	JSR WaitForFrameCounterIRQFlag   ;
+	LDA #$10                         ;
+	STA $4014                        ; Trigger an OAM DMA to align with a Get cycle next.
+	LDA $00                          ; delay 3 cycles to sync with put cycle.
+	STA $4015                        ; [Opcode (put)] [Operand (get)] [Operand (put)] [Write (get)]
+	STA $4015                        ; [Opcode (put)] [Operand (get)] [Operand (put)] {Write (get)} This delays the DMA by a cycle, and does NOT read from $4015
+	LDA $4015                        ;
+	AND #$40                         ; Filter for the Frame Counter IRQ Flag
+	BEQ FAIL_DMALandingOnWrite       ;
+	INC <ErrorCode                   ;
+
+	;;; Test A [DMA Landing on Write]: Load DMAs that get delayed by 1 cycle take 4 cycles ;;;
+	JSR DMASync_50CyclesRemaining    ;
+	JSR Clockslide_50                ;
+	; 4 cycle DMA
+	; [Put cycle]
+	; Next DMA in 428 cycles.
+	LDA #$0                          ; +2 cycles
+	STA $4015                        ; +4 cycles
+	JSR ClockslideFromWord           ; Stall
+	.word 422
+	JSR ClockslideFromWord           ; Stall
+	.word 432
+	; A DMA does not happen here, but the timer is reset here. 432 cycles to go.
+	LDA #$4F                         ; +2 cycles
+	STA $4010                        ; +4 cycles
+	LDA #$10                         ; +2 cycles
+	STA $4015                        ; +4 cycles
+	STA $5000                        ; +4 cycles
+	                                 ; +4 cycle long DMA
+	                                 ; Next DMA in 413 cycles
+	JSR ClockslideFromWord           ; Stall for 409 cycles
+	.word 409                        ; ^
+	LDA $4000                        ; read from open bus immediately after the DMA.
+	BNE FAIL_DMALandingOnWrite       ;	
+	
+	;; End Of Test ;;                ;
+	LDA #5                           ;
+	RTS                              ;	
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+FAIL_DMALandingOnWrite:              ;
+	JMP FAIL_AndDisableAudioChannels ;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+TEST_DMALandingOnWrite6Delay:
+	;;; Test 7 [DMA Landing on Write]: Load DMAs can have a 6 cycle delay. (alternate behavior) ;;;
+	; NOTE: Some CPU's have been seen to take an extra APU cycle for the Load DMA to occur. We're testing for one of these consoles now.
+	LDA #$0                          ;
+	STA $4015                        ;
+	JSR Clockslide_1000              ;
+	STA $4014                        ;
+	LDA <$00                         ; [get] [put] [get]
+	LDA #$10                         ; [put] [get]
+	STA $4015                        ; [put] [get] [put] [GET]
+	NOP                              ; [put] [get]
+	LDA $4000                        ; [put] [get] [put] [DMC DMA (get)]
+	BNE FAIL_DMALandingOnWrite       ; If you fail this one, then you simply fail.
+	INC <ErrorCode                   ;
+
+	JSR Print_3APUCycleText
+
+	;;; Test 8 [DMA Landing on Write]: Load DMAs can have a 5 cycle delay (alternate behavior) ;;;
+	LDA #0                           ;
+	STA $4015                        ; disable DMC
+	JSR Clockslide_1000              ;
+	
+	LDX #1
+	STA $4014                        ;
+	LDA #$10                         ; [get] [put]
+	STA $4015                        ; [get] [put] [get] [PUT]
+	LDA $3FFF,X                      ; [get] [put] [get] [put] [DMC DMA (get)]
+FAIL_DMALandingOnWrite_BNE:          ; (I make a BNE FAIL land here so I can re-use this BNE to the actual fail that was out of range from the first BNE.)
+	BNE FAIL_DMALandingOnWrite       ; 
+	INC <ErrorCode                   ;
+	
+	;;; Test 9 [DMA Landing on Write]: Load DMAs also cannot land on write cycles ;;;
+	LDA #0                           ;
+	STA $4015                        ; disable DMC
+	JSR WaitForFrameCounterIRQFlag   ;
+	LDA #$10                         ;
+	STA $4014                        ; Trigger an OAM DMA to align with a Get cycle next.
+	LDA $00                          ; delay 3 cycles to sync with put cycle.
+	STA $4015                        ; [Opcode (put)] [Operand (get)] [Operand (put)] [Write (get)]
+	NOP                              ; [Opcode (put)] [Dummy (get)]
+	STA $4015                        ; [Opcode (put)] [Operand (get)] [Operand (put)] {Write (get)} This delays the DMA by a cycle, and does NOT read from $4015
+	LDA $4015                        ;
+	AND #$40                         ; Filter for the Frame Counter IRQ Flag
+	BEQ FAIL_DMALandingOnWrite       ;
+	INC <ErrorCode                   ;
+
+	;;; Test A [DMA Landing on Write]: Load DMAs that get delayed by 1 cycle take 4 cycles ;;;
+	JSR DMASync_50CyclesRemaining    ;
+	JSR Clockslide_50                ;
+	; 4 cycle DMA
+	; [Put cycle]
+	; Next DMA in 428 cycles.
+	LDA #$0                          ; +2 cycles
+	STA $4015                        ; +4 cycles
+	JSR ClockslideFromWord           ; Stall
+	.word 422
+	JSR ClockslideFromWord           ; Stall
+	.word 432
+	; A DMA does not happen here, but the timer is reset here. 432 cycles to go.
+	LDA #$4F                         ; +2 cycles
+	STA $4010                        ; +4 cycles
+	LDA #$10                         ; +2 cycles
+	STA $4015                        ; +4 cycles
+	NOP                              ; +2 cycles
+	STA $5000                        ; +4 cycles
+	                                 ; +4 cycle long DMA
+	                                 ; Next DMA in 411 cycles
+	JSR ClockslideFromWord           ; Stall for 407 cycles
+	.word 407                        ; ^
+	LDA $4000                        ; read from open bus immediately after the DMA.
+	BNE FAIL_DMALandingOnWrite_BNE   ;	
+	
+	;; End Of Test ;;                ;
+	LDA #9                           ;
+	RTS                              ;	
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+FAIL_DMCPlaybackRate:               ;
+	JMP TEST_Fail                   ;
+	                                ;
+TEST_DMCPlaybackRate:               ;
+	;;; Test 1 [DMC Playback Rate]: Do you pass DMA + Open Bus? ;;;
+	JSR TEST_DMA_Plus_OpenBus       ;
+	LDX #1                          ; The DMA Plus Open Bus test increments the error code, so let's fix it real quick.
+	STX <ErrorCode                  ;
+	CMP #1                          ;
+	BNE FAIL_DMCPlaybackRate        ;
+	INC <ErrorCode                  ;
+	LDX #0                          ; Reset X for the upcoming loop.
+	                                ;
+	LDA #$20                        ; This upcoming loop needs to stall for very precise amounts of CPU cycles.
+	STA <$60                        ; Unfortunately, this precise amount needs to be different in each iteration of this loop.
+	LDA #LOW(ClockslideFromWord)    ; My solution involves a `JSR ClockslideFromWord` in RAM, and I can just change the arguments in the loop.
+	STA <$61                        ;
+	LDA #HIGH(ClockslideFromWord)   ;
+	STA <$62                        ;
+	LDA #$60                        ;
+	STA <$65                        ;
+	                                ;
+	;;; Test 2 through H [DMC Playback Rate]: Does the DMC take the correct number of APU cycles between DMA's with every sample rate? ;;;
+	                                ; We're just going to store (the X register | $40) to $4010, so we start with sample rate $00 and work up to rate $0F.
+TEST_DMCPlaybackRate_Loop:          ;
+	LDA DMCPR_DelayLO, X            ;
+	STA <$63                        ; The low byte of the clockslide
+	LDA DMCPR_DelayHI, X            ;
+	STA <$64                        ; the high byte of the clockslide
+	                                ;
+	JSR DMASync_50CyclesRemaining   ;
+	TXA                             ;
+	ORA #$40                        ;
+	STA $4010                       ; By this point, the DMC timer/lfsr has been refreshed already, so the write to $4010 won't affect the upcoming DMA.
+	JSR Clockslide_42               ;
+	; DMA happens here.
+	JSR $0060                       ; This leads to a ClockslideFromWord, which will stall for precisely the amount determined by DMCPR_DelayHI and DMCPR_DelayLO.
+	LDA $4000                       ; The DMA should land just before the read from open bus.
+	BNE FAIL_DMCPlaybackRate        ;
+	                                ;
+	INC <ErrorCode                  ;
+	                                ;
+	INX                             ;
+	CPX #$10                        ;
+	BNE TEST_DMCPlaybackRate_Loop   ;
+	                                ;
+	LDA #1                          ;
+	RTS                             ;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+DMCPR_Overhead = 19                 ; How many cycles are consumed by jumping to RAM and back?
+DMCPR_DelayHI:                      ;
+	.byte HIGH(3424-DMCPR_Overhead) ;
+	.byte HIGH(3040-DMCPR_Overhead) ;
+	.byte HIGH(2720-DMCPR_Overhead) ;
+	.byte HIGH(2560-DMCPR_Overhead) ;
+	.byte HIGH(2288-DMCPR_Overhead) ;
+	.byte HIGH(2032-DMCPR_Overhead) ;
+	.byte HIGH(1808-DMCPR_Overhead) ;
+	.byte HIGH(1712-DMCPR_Overhead) ;
+	.byte HIGH(1520-DMCPR_Overhead) ;
+	.byte HIGH(1280-DMCPR_Overhead) ;
+	.byte HIGH(1136-DMCPR_Overhead) ;
+	.byte HIGH(1024-DMCPR_Overhead) ;
+	.byte HIGH(848-DMCPR_Overhead)  ;
+	.byte HIGH(672-DMCPR_Overhead)  ;
+	.byte HIGH(576-DMCPR_Overhead)  ;
+	.byte HIGH(432-DMCPR_Overhead)  ;
+	                                ;
+DMCPR_DelayLO:                      ;
+	.byte LOW(3424-DMCPR_Overhead)  ;
+	.byte LOW(3040-DMCPR_Overhead)  ;
+	.byte LOW(2720-DMCPR_Overhead)  ;
+	.byte LOW(2560-DMCPR_Overhead)  ;
+	.byte LOW(2288-DMCPR_Overhead)  ;
+	.byte LOW(2032-DMCPR_Overhead)  ;
+	.byte LOW(1808-DMCPR_Overhead)  ;
+	.byte LOW(1712-DMCPR_Overhead)  ;
+	.byte LOW(1520-DMCPR_Overhead)  ;
+	.byte LOW(1280-DMCPR_Overhead)  ;
+	.byte LOW(1136-DMCPR_Overhead)  ;
+	.byte LOW(1024-DMCPR_Overhead)  ;
+	.byte LOW(848-DMCPR_Overhead)   ;
+	.byte LOW(672-DMCPR_Overhead)   ;
+	.byte LOW(576-DMCPR_Overhead)   ;
+	.byte LOW(432-DMCPR_Overhead)   ;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 
+
+CopyOAMToPage5:            ;
+	LDX #0                 ;
+CopyOAMToPage5Loop:        ;
+	LDA $2004              ; read the value from OAM
+	STA $2004              ; increment OAM Address.
+	STA $500,X             ; store the value in RAM
+	INX                    ; Increment X until it overflows
+	BNE CopyOAMToPage5Loop ;
+	RTS                    ;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+
+ClearNametable2_WithF0:
+	LDA #$F0
+	.byte $2C ; BIT Absolute. (skip the LDA #24)
+ClearNametable2_With24:
+	LDA #$24
+	.byte $2C ; BIT Absolute. (skip the LDA #0)
+ClearNametable2:
+	LDA #0
+ClearNametable2_s:
+	JSR SetPPUADDRFromWord
+	.byte $2C, $00
+	LDY #$C0
+	LDX #4
+TEST_RMW2007_ClearNametable2Loop:
+	STA $2007
+	DEY
+	BNE TEST_RMW2007_ClearNametable2Loop
+	DEX
+	BNE TEST_RMW2007_ClearNametable2Loop
+	LDA #$FF
+	LDY #$40
+	TEST_RMW2007_ClearNT2Loop2:
+	STA $2007
+	DEY
+	BNE TEST_RMW2007_ClearNT2Loop2	
+	RTS
+;;;;;;;
 
 	.bank 1
 	.org $A000	; This next line of code is located at address $A000 in the ROM.
-	
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;                 TESTS                   ;;
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 	
 DebugTest:  ; This test is no longer in use. It was a placeholder back when I had a list of tests I wanted to add, but had yet to write code for them.
 	LDA #02 ; FAIL! (Error code 0 will let me know the test isn't implemented yet, hence it ran DebugTest.)
@@ -3677,8 +4040,7 @@ TEST_PPU_IO_Open_Bus:
 	; Here's how PPU IO Open bus works.
 	; The PPU IO bus is updated whenever the CPU writes to any PPU Register.
 
-	LDA #2
-	STA $4015
+	JSR OAMDMAWithPage2
 	
 	LDX #0
 	LDY #1
@@ -3731,7 +4093,6 @@ TEST_PPU_IO_Open_Bus:
 	STA $2005
 	TYA
 	LDA $2000
-	CMP #$00
 	BNE TEST_FailPPUOpenBus
 	
 	; Writing to $2006 updates the PPU IO bus
@@ -3809,14 +4170,6 @@ TEST_PPU_Open_Bus_SkipDecayTest:
 TEST_FailPPUOpenBus2:
 	JSR ResetScroll
 	JMP TEST_Fail
-
-TEST_DummyWritePrep_SetUpV:
-	LDA #$25
-	STA $2006
-	LDA #$FA
-	STA $2006
-	RTS
-;;;;;;;
 
 TEST_DummyWritePrep_PPUADDR2DFA: ; This exists to save bytes
 	JSR SetPPUADDRFromWord
@@ -4058,9 +4411,8 @@ TEST_PowerOnState_PPU_ResetFlag:
 	RTS
 	
 TEST_PowerOnState_PPU_Res_No:
-	JSR DisableRendering
-	JSR PrintTextCentered
-	.word $2252
+	JSR PrintText
+	.word $2245
 	.byte "No Reset Flag Detected!", $FF
 	JSR ResetScroll
 	RTS
@@ -5359,10 +5711,10 @@ TEST_SHA_Behavior1:
 	.byte $0D
 	.byte $0D, $FF, $80, (flag_i | flag_c | flag_z | flag_v)
 	; Hi = ($1E+1) & A & X;
-	; 	 = $05
+	; 	 = $0D (A mirror of $05xx)
 	; $510 = A & X & H
-	;	   = $0D & $15 & $1F
-	;	   = 5
+	;	   = $0D & $FF & $1F
+	;	   = 0D
 	INC <$55 ; make this non-zero for the test.	
 	JSR TEST_RunTest_AddrInitAXYF
 	.word $0555 ; $0402 will be the operand.
@@ -5374,8 +5726,8 @@ TEST_SHA_Behavior1:
 	; Hi = ($1E+1) & A & X;
 	; 	 = $00
 	; $510 = A & X & H
-	;	   = $0D & $15 & $1F
-	;	   = 5
+	;	   = $F0 & $FF & $05
+	;	   = 00
 	
 	; And now to test if the value written is still ANDed with H if the cycle before the write had a DMA.
 	PHA
@@ -5386,7 +5738,7 @@ TEST_SHA_Behavior1:
 	LDA #High(DMASync_50MinusACyclesRemaining)
 	STA $0582	
 	LDA #$7
-	STA <initialSubTest	; The following test will give error codes, 7, 8, 9, A, B, and C. Error code 6 is probably the only one that will show up.
+	STA <initialSubTest	; The following test will give error codes, 7, 8, 9, A, B, and C. Error code 7 is probably the only one that will show up.
 	PLA
 	
 	JSR TEST_RunTest_AddrInitAXYF
@@ -5498,7 +5850,7 @@ TEST_SHA_Behavior2:
 	LDA #High(DMASync_50MinusACyclesRemaining)
 	STA $0582	
 	LDA #$7
-	STA <initialSubTest	; The following test will give error codes, 7, 8, 9, A, B, and C. Error code 6 is probably the only one that will show up.
+	STA <initialSubTest	; The following test will give error codes, 7, 8, 9, A, B, and C. Error code 7 is probably the only one that will show up.
 	PLA
 	
 	JSR TEST_RunTest_AddrInitAXYF
@@ -5782,7 +6134,7 @@ TEST_SHY_9C:
 	LDA #High(DMASync_50MinusACyclesRemaining)
 	STA $0582	
 	LDA #$7
-	STA <initialSubTest	; The following test will give error codes, 7, 8, 9, A, B, and C. Error code 6 is probably the only one that will show up.
+	STA <initialSubTest	; The following test will give error codes, 7, 8, 9, A, B, and C. Error code 7 is probably the only one that will show up.
 	PLA
 	
 	; SHY just becomes STY if a DMA occurs on the right cpu cycle.
@@ -5838,7 +6190,7 @@ TEST_SHX_9E:
 	LDA #High(DMASync_50MinusACyclesRemaining)
 	STA $0582	
 	LDA #$7
-	STA <initialSubTest	; The following test will give error codes, 7, 8, 9, A, B, and C. Error code 6 is probably the only one that will show up.
+	STA <initialSubTest	; The following test will give error codes, 7, 8, 9, A, B, and C. Error code 7 is probably the only one that will show up.
 	PLA
 	
 	; SHX just becomes STX if a DMA occurs on the right cpu cycle.
@@ -6136,8 +6488,6 @@ TEST_DMA_Plus_OpenBus:
 	BNE FAIL_DMA_Plus_OpenBus
 	
 	;; END OF TEST ;;
-	LDA #0
-	STA $4015
 	LDA #1
 	RTS
 ;;;;;;;
@@ -6183,7 +6533,6 @@ TEST_DMA_Plus_2007R:
 	NOP	
 	
 	;;; Test 1 [DMA + $2007 Read]: verify PPU buffer behavior ;;;
-	CMP #$00
 	BEQ TEST_Fail7 ; if the value of A is $00, then your PPU buffer is probably not implemented correctly.
 	INC <ErrorCode
 	
@@ -7033,8 +7382,7 @@ TEST_ArbitrarySpriteZero:
 	;;; Test 1 [Arbitrary Sprite Zero]: Sprite 0 should trigger a sprite zero hit. No other sprite should. ;;;
 	JSR PREP_SpriteZeroHit
 	JSR EnableRendering_S ; start rendering sprites!
-	LDA #02
-	STA $4014 ; OAM DMA
+	JSR OAMDMAWithPage2 ; OAM DMA
 	JSR Clockslide_3000 ; Wait long enough for VBlank to be over, and the sprite zero hit to occur. (we're not going for precise timing on this test. Just to see if it happens.)
 	LDA $2002	; Bit 6 should be set, since the sprite zero hit should have occurred.
 	AND #$40
@@ -7046,8 +7394,7 @@ TEST_ArbitrarySpriteZeroLoop:
 	JSR InitializeSpriteX
 	;    YPos, CHR, Att, XPos
 	.byte $00, $FC, $00, $08
-	LDA #02
-	STA $4014 ; OAM DMA
+	JSR OAMDMAWithPage2 ; OAM DMA
 	JSR Clockslide_3000 ; Wait long enough for VBlank to be over, and the sprite zero hit to occur. (we're not going for precise timing on this test. Just to see if it happens.)
 	LDA $2002	; Bit 6 should be set, since the sprite zero hit should have occurred.
 	AND #$40
@@ -7215,8 +7562,7 @@ TEST_SprOverflow_Behavior:
 	;;; Test 2 [Sprite Overflow Behavior]: The Sprite Overflow Flag is NOT the same thing as the CPU's V flag. ;;;
 	; The first emulator I ever made was making this mistake, ha! I doubt anybody is making this mistake, but I'll test for it anyway.
 	JSR WaitForVBlank
-	LDA #02
-	STA $4014 ; Set up OAM so objects 0 through 8 exist on scanline 1.
+	JSR OAMDMAWithPage2 ; Set up OAM so objects 0 through 8 exist on scanline 1.
 	CLV	; Clear CPU V flag
 	JSR Clockslide_3000 ; wait long enough for these to render.
 	BVS FAIL_SprOverflow ; The CPU V flag should not have been set by the PPU.
@@ -7230,8 +7576,7 @@ TEST_SprOverflow_Behavior:
 	LDA #$FF
 	STA $200	; move sprite zero to Y=$FF (does not get rendered ever)
 	JSR WaitForVBlank
-	LDA #02
-	STA $4014 ; Set up OAM so objects 0 through 7 exist on scanline 1.
+	JSR OAMDMAWithPage2 ; Set up OAM so objects 0 through 7 exist on scanline 1.
 	JSR Clockslide_3000 ; wait long enough for these to render.
 	LDA $2002
 	AND #$20 ; Bit 5 holds the sprite overflow flag. (in this case, not set because only 8 sprites existed on the busiest scanline)
@@ -7269,36 +7614,27 @@ SprOverflow_Prep1:
 	CPX #4*9
 	BNE SprOverflow_PrepLoop
 	JSR WaitForVBlank
-	LDA #02
-	STA $4014 ; Set up OAM so objects 0 through 8 exist on scanline 1.
+	JSR OAMDMAWithPage2 ; Set up OAM so objects 0 through 8 exist on scanline 1.
 	RTS
-	
-VerifySprOverflowFlag:
-	JSR sprOverflow_Setup
-	JSR EnableRendering	; Enable both the background and sprites.
-	JSR Clockslide_3000 ; wait long enough for these to render.
-	LDA $2002
-	AND #$20 ; Bit 5 holds the sprite overflow flag
-	RTS
-;;;;;;;
 	
 MisalignedOAM_Test:
 	JSR WaitForVBlank
-	LDA #02
-	STA $4014
+	JSR OAMDMAWithPage2
 	JSR DisableRendering
 	LDA #0
 	JSR VblSync_Plus_A
 	; Sync to dot 0 of VBlank
 
-	LDA #02
-	STA $4014
+	JSR OAMDMAWithPage2
 	JSR EnableRendering
 	JSR ClockslideFromWord
 	.word 1816
 	RTS
 ;;;;;;;
 
+FAIL_MisalignedOAM_Behavior_PLA:
+	PLA
+	PLA
 FAIL_MisalignedOAM_Behavior:
 	JMP FAIL_MisalignedOAM
 	
@@ -7306,8 +7642,8 @@ TEST_MisalignedOAM_Evaluate:
 	JSR Clockslide_500			; Wait long enough for the ppu to draw every scanline in which these objects are relevant.
 	LDA $2002					; Read PPUSTATUS, putting the sprite overflow flag in bit 5.
 	AND #$20 					; mask away bit 5. The result should be A = $20, since the sprite overflow flag *should* be set.
-	BEQ FAIL_MisalignedOAM_Behavior
-	INC <ErrorCode	
+	BEQ FAIL_MisalignedOAM_Behavior_PLA
+	INC <ErrorCode
 	RTS
 ;;;;;;;
 	
@@ -7388,8 +7724,8 @@ TEST_MisalignedOAM_P4_Y_1_Loop:
 	JSR MisalignedOAM_Test		; Sync with (approximately) dot 0 of scanline 0.
 	LDA #1			; The data we want to process in OAM first is at address 1.
 	STA $2002		; Write this to $2002 to prime to PPU IO bus.
-	LDX #0			; We're going to write to $2003 with an offset, as a means to prevent the $2003 corruption.
-	STA $2003, X	; The dummy read prepared the CPU data bus with the value read from the PPU IO bus. Now the early write to $2003 will be #01, the same as the intended write.
+	LDX #$10		; We're going to write to $2003 with an offset, as a means to prevent the $2003 corruption.
+	STA $20F3, X	; The dummy read prepared the CPU data bus with the value read from the PPU IO bus. Now the early write to $2003 will be #01, the same as the intended write.
 
 	; Okay, so here's how these objects get processed.
 	; OAM $01: [$00, $E3, $00, $00]
@@ -7421,8 +7757,8 @@ TEST_MisalignedOAM_P5_Y_1_Loop:
 	JSR MisalignedOAM_Test		; Sync with (approximately) dot 0 of scanline 0.
 	LDA #1			; The data we want to process in OAM first is at address 1.
 	STA $2002		; Write this to $2002 to prime to PPU IO bus.
-	LDX #0			; We're going to write to $2003 with an offset, as a means to prevent the $2003 corruption.
-	STA $2003, X	; The dummy read prepared the CPU data bus with the value read from the PPU IO bus. Now the early write to $2003 will be #01, the same as the intended write.
+	LDX #$10		; We're going to write to $2003 with an offset, as a means to prevent the $2003 corruption.
+	STA $20F3, X	; The dummy read prepared the CPU data bus with the value read from the PPU IO bus. Now the early write to $2003 will be #01, the same as the intended write.
 
 	; Okay, so here's how these objects get processed.
 	; OAM $01: [$00, $E3, $00, $00]
@@ -7471,8 +7807,8 @@ TEST_MisalignedOAM_P4_1_Loop:
 	JSR MisalignedOAM_Test		; Sync with (approximately) dot 0 of scanline 0.
 	LDA #1			; The data we want to process in OAM first is at address 1.
 	STA $2002		; Write this to $2002 to prime to PPU IO bus.
-	LDX #0			; We're going to write to $2003 with an offset, as a means to prevent the $2003 corruption.
-	STA $2003, X	; The dummy read prepared the CPU data bus with the value read from the PPU IO bus. Now the early write to $2003 will be #01, the same as the intended write.
+	LDX #$10		; We're going to write to $2003 with an offset, as a means to prevent the $2003 corruption.
+	STA $20F3, X	; The dummy read prepared the CPU data bus with the value read from the PPU IO bus. Now the early write to $2003 will be #01, the same as the intended write.
 	; Okay, so here's how these objects get processed.
 
 	; OAM $01: [$00, $E3, $00, $80]
@@ -7504,8 +7840,8 @@ TEST_MisalignedOAM_P4_1F_Loop:
 	JSR MisalignedOAM_Test		; Sync with (approximately) dot 0 of scanline 0.
 	LDA #1			; The data we want to process in OAM first is at address 1.
 	STA $2002		; Write this to $2002 to prime to PPU IO bus.
-	LDX #0			; We're going to write to $2003 with an offset, as a means to prevent the $2003 corruption.
-	STA $2003, X	; The dummy read prepared the CPU data bus with the value read from the PPU IO bus. Now the early write to $2003 will be #01, the same as the intended write.
+	LDX #$10		; We're going to write to $2003 with an offset, as a means to prevent the $2003 corruption.
+	STA $20F3, X	; The dummy read prepared the CPU data bus with the value read from the PPU IO bus. Now the early write to $2003 will be #01, the same as the intended write.
 	; Okay, so here's how these objects get processed.
 	; OAM $01: [$00, $E3, $00, $00]
 	; OAM $05: [$00, $E3, $00, $00]
@@ -7536,8 +7872,8 @@ TEST_MisalignedOAM_P4_2_Loop:
 	JSR MisalignedOAM_Test		; Sync with (approximately) dot 0 of scanline 0.
 	LDA #2			; The data we want to process in OAM first is at address 2.
 	STA $2002		; Write this to $2002 to prime to PPU IO bus.
-	LDX #0			; We're going to write to $2003 with an offset, as a means to prevent the $2003 corruption.
-	STA $2003, X	; The dummy read prepared the CPU data bus with the value read from the PPU IO bus. Now the early write to $2003 will be #02, the same as the intended write.
+	LDX #$10		; We're going to write to $2003 with an offset, as a means to prevent the $2003 corruption.
+	STA $20F3, X	; The dummy read prepared the CPU data bus with the value read from the PPU IO bus. Now the early write to $2003 will be #01, the same as the intended write.
 	; Okay, so here's how these objects get processed.
 	; OAM $02: [$00, $E3, $10, $00]
 	; OAM $06: [$00, $E3, $20, $00]
@@ -7566,8 +7902,8 @@ TEST_MisalignedOAM_P4_3_Loop:
 	JSR MisalignedOAM_Test		; Sync with (approximately) dot 0 of scanline 0.
 	LDA #3			; The data we want to process in OAM first is at address 3.
 	STA $2002		; Write this to $2002 to prime to PPU IO bus.
-	LDX #0			; We're going to write to $2003 with an offset, as a means to prevent the $2003 corruption.
-	STA $2003, X	; The dummy read prepared the CPU data bus with the value read from the PPU IO bus. Now the early write to $2003 will be #03, the same as the intended write.
+	LDX #$10		; We're going to write to $2003 with an offset, as a means to prevent the $2003 corruption.
+	STA $20F3, X	; The dummy read prepared the CPU data bus with the value read from the PPU IO bus. Now the early write to $2003 will be #01, the same as the intended write.
 	; Okay, so here's how these objects get processed.
 	; OAM $03: [$00, $10, $00, $00]
 	; OAM $07: [$00, $20, $00, $00]
@@ -7771,8 +8107,7 @@ FAIL_Address2004_PreRevG:
 
 FAIL_Address2004_Behavior:
 	JSR WaitForVBlank
-	LDA #2
-	STA $4014
+	JSR OAMDMAWithPage2
 	JMP FAIL_Address2004
 
 TEST_Address2004_Behavior:
@@ -7784,8 +8119,7 @@ TEST_Address2004_Behavior:
 	.word $2001
 	.byte $FC, $FF	
 	JSR ResetScrollAndWaitForVBlank
-	LDA #2
-	STA $4014 ; run the OAM DMA, overwriting the whole thing with $FF
+	JSR OAMDMAWithPage2 ; run the OAM DMA, overwriting the whole thing with $FF
 	LDA #0
 	LDY #$FC
 	STA $2004	; write $00 to OAM $00
@@ -7808,8 +8142,7 @@ TEST_Address2004_Behavior:
 	LDA #$A5			; and OAM address $01 will have the value $A5.
 	STA $201			;
 	JSR WaitForVBlank
-	LDA #2
-	STA $4014 ; run the OAM DMA with page 2.
+	JSR OAMDMAWithPage2 ; run the OAM DMA with page 2.
 	STA $2002 ; Prep buffer to check for Pre-Revision-G behavior.
 	LDA $2004
 	CMP #2
@@ -7827,8 +8160,7 @@ TEST_Address2004_Behavior:
 	; So, address $02, $06, $0A, $0E, $12, $16... and so on.
 	JSR ClearPage2
 	JSR WaitForVBlank
-	LDA #2
-	STA $4014 ; run the OAM DMA with page 2.
+	JSR OAMDMAWithPage2 ; run the OAM DMA with page 2.
 	; OAM should be all $FFs, except the attribute addresses, which should be $E3.
 	STA $2004 ; INC OAM address to $01
 	STA $2004 ; INC OAM address to $02
@@ -7984,8 +8316,6 @@ TEST_Address2004_Behavior_loop:			; Set up page 2 so every value is essentially 
 	;; END OF TEST ;;
 	JSR ClearOverscanNametable
 	JSR WaitForVBlank
-	LDA #2
-	STA $4014
 	JSR DisableRendering_S
 	LDA #$41 ; Success code "G", referring to revision G PPU (or later) behavior.
 	RTS
@@ -8203,11 +8533,11 @@ APURegActivation_Continue:
 	STA <$01 ; And since the BRK jumps to a function loading the value of A with $A9, we can check for this after the test.
 		
 	; Step 7: Schedule a DMA
-	LDA #$50
 	JSR DMASyncWith40
 	; We have 50 CPU cycles until the DMA occurs.
-	; JSR takes 6 cycles, we want the DMA to occur 3 cycles after that. We need to stall for 41 CPU cycles
-	JSR Clockslide_41	; This takes 41 CPU cycles
+	LDA #$50
+	; This LDA took 2 cycles, and JSR takes 6 cycles, so we want the DMA to occur 3 cycles after that. We need to stall for 39 CPU cycles
+	JSR Clockslide_39	; This takes 39 CPU cycles
 	JSR $3FFE	; Jump to $3FFE, as explained above.
 	; Making it back here is honestly an accomplishment. This should not crash, but I can't really prepare for incorrect emulation any more than I did in the above tests.
 	; If the wrong value remains on the data bus, then there's not much I can do about that. Hope you execute a BRK?
@@ -8218,13 +8548,7 @@ APURegActivation_Continue:
 	
 	;;; Test 6 [APU Register Activation]: The DMA can read from the APU registers when the CPU is executing out of page $40? ;;;
 	; Step 1: copy OAM to page 2.
-	LDX #0
-TEST_APURegActivation_Test5Loop:
-	LDA $2004
-	STA $2004 ; increment OAM Address.
-	STA $500,X
-	INX
-	BNE TEST_APURegActivation_Test5Loop
+	JSR CopyOAMToPage5
 	; Instead of making a 256 byte large look up table, I'm going to check each row individually. The result should match that table printed out above in the Test 4 description.
 	; X already equals zero.
 	LDY #0
@@ -8272,7 +8596,6 @@ TEST_APURegActivation_Eval_2:
 	LDY #02							; It probably should have been INY's for neatness, but this saves 2 CPU cycles.
 TEST_APURegActivation_Skip0401:
 	LDA $500,X						; Read the value copied from OAM
-	CMP #$00						; This should be 00
 	BNE FAIL_APURegActivation		; If it's not $00, you fail
 	INY								; Increment Y for the next one.
 	CPY #$20
@@ -8288,8 +8611,6 @@ TEST_APURegActivation_SkipResetY:
 FAIL_APURegActivation:
 	LDA #$40
 	STA $4017
-	LDA #0
-	STA $4015
 	JMP TEST_Fail
 ;;;;;;;;;;;;;;;;;
 
@@ -8361,20 +8682,15 @@ TEST_APURegActivation_Prep6Loop: ; And this loop makes address $280 through $2FF
 	LDA #$8D
 	STA $2002	
 	; Schedule a DMA
-	LDA #$02
 	JSR DMASyncWith40
 	; We have 50 CPU cycles until the DMA occurs.
-	; JSR takes 6 cycles, we want the DMA to occur 3 cycles after that. We need to stall for 41 CPU cycles
-	JSR Clockslide_41	; This takes 41 CPU cycles
+	LDA #$02
+	; That LDS took 2 cycles, and JSR takes 6 cycles, so we want the DMA to occur 3 cycles after that. We need to stall for 41 CPU cycles
+	JSR Clockslide_39	; This takes 41 CPU cycles
 	JSR $3FFE	; Jump to $3FFE, as explained above.
 	;;;;;; A real big loop to read compare the values in OAM with the desired results.
 	LDX #0
-TEST_APURegActivation_Test6Loop:
-	LDA $2004
-	STA $2004 ; increment OAM Address.
-	STA $500,X
-	INX
-	BNE TEST_APURegActivation_Test6Loop	
+	JSR CopyOAMToPage5
 	
 	LDY #$0B	; Y loops back to $00 in $15 bytes
 TEST_APURegActivation_Eval_3:
@@ -8457,16 +8773,12 @@ TEST_APURegActivation_YSkip3:
 FAIL_APURegActivation2:
 	LDA #$40
 	STA $4017
-	LDA #0
-	STA $4015
 	JMP TEST_Fail
 ;;;;;;;;;;;;;;;;;
 
 FAIL_DMA_Timing:
 	LDA #$40
 	STA $4017
-	LDA #0
-	STA $4015
 	JMP TEST_Fail
 ;;;;;;;;;;;;;;;;;
 
@@ -8567,6 +8879,112 @@ TEST_DMA_Plus_4016R_SkipText2:
 	FAIL_DMA_Plus_4016R:
 	JMP TEST_Fail
 
+
+	;;;;;;;;;;;;;;;;;;;;;;;;;
+	;;; DMC Reload Timing ;;;
+	;;;;;;;;;;;;;;;;;;;;;;;;;
+TEST_DMCReloadTiming:
+	;;; Test 1 [DMC Reload Timing]: Do precisely timed writes to $4010 update the reload-value of the DMC timer correctly? ;;;
+	; Basically we have a loop here that reads from open bus at two precise moments.
+	; - read 1 would overlap with a DMC DMA if the write to $4010 does not update the reload-value.
+	; - read 2 would overlap with a DMC DMA if the write to $4010 does update the reload-value.
+	;
+	; A refresher on the DMC timer:
+	; - Writing to $4010 determines the sample rate.
+	; - The timer is reloaded with a specific value, and counts down to zero. (Well- actually it's an LFSR, but it's way easier to visualize/emulate it as a counter counting down to zero.)
+	; - When it hits zero, it is reloaded with the value again.
+	; - It does this eight times, triggering a DMC DMA when it hits zero for the eighth time.
+	; 	- In other words, the RDY pin of the CPU is set on the cycle after this timer/LFSR is reloaded for the 8th time, indicating that all the bits of the shift register have been used.
+	;	- This timing was verified using visual 2A03, which until recently was speculated that there could be a delay between the timer expiring and the DMA occurring. But nope!
+	;
+	; In this loop, for every iteration, increment X.
+	; We delay by X CPU cycles relative to the moment the DMC timer reloads, but sync everything back up relative to when the DMA will occur.
+	; We write to $4010, changing the DMC sample rate. This write will occur around the moment the DMC timer needs to reload.
+	; - The question this test aims to answer is, will it reload with the old value, or the new value?
+	; We read from open bus at two precise moments in time. First, when the DMC DMA would have occurred with the fast sample rate, then the second read is with the slow sample rate.
+	; These reads get recorded in RAM, and we compare with an answer key that was determined by running this on real hardware.
+
+TEST_DMCReloadTimingLoop:            ;
+	JSR DMASync_50CyclesRemaining    ;
+	; Using the fastest DMC Sample rate.
+	; This means every reload should load the timer with 27 APU cycles remaining (54 CPU cycles).
+	LDA #$4F                         ;
+	STA $4010                        ; Loop + fastest rate.
+	JSR Clockslide_44                ;
+	; DMC DMA goes here.
+	JSR ClockslideFromWord           ; Timing stuff.
+	.word 326                        ; Timing stuff.
+	TXA                              ; Timing stuff.
+	JSR Clockslide37_Plus_A          ; Timing stuff.
+	LDA #$40                         ; Timing stuff.
+	                                 ;
+	                                 ; Honestly, don't worry too much about the timing stuff.
+	                                 ; The important thing is that we write to STA $4010 right before the DMC timer reloads.
+	                                 ; This happens in a loop, and the loop runs 6 times with different timing each timer. Here's how each 6 iterations of the loop work out:
+	                                 ; 0: The write to $4010 occurs 3 CPU cycles before the timer reloads. : The timer is reloaded with 428 CPU cycles.
+	                                 ; 1: The write to $4010 occurs 2 CPU cycles before the timer reloads. : The timer is reloaded with 428 CPU cycles.
+	                                 ; 2: The write to $4010 occurs 1 CPU cycle before the timer reloads.  : The timer is reloaded with 428 CPU cycles.
+	                                 ; 3: The write to $4010 occurs on the same cycle the timer reloads.   : The timer is reloaded with 428 CPU cycles.
+	                                 ; 4: The write to $4010 occurs 1 CPU cycle after the timer reloads.   : The timer is reloaded with 54 CPU cycles.
+	                                 ; 5: The write to $4010 occurs 2 CPU cycles after the timer reloads.  : The timer is reloaded with 54 CPU cycles.
+	                                 ;
+	STA $4010                        ; !!! Write to address $4010 to change the sample rate. This write will be occurring around the same time the DMC timer needs to reload.
+	                                 ; If the write to $4010 happens before the DMC timer reloads, the DMC timer will be reloaded with the slowest sample rate.
+	                                 ; If the write to $4010 happens after the DMC timer reloads... well, the timer already reloaded so it still had the fastest sample rate.
+	                                 ; Amusingly, this test also confirms that if the write to $4010 happens on the same cycle as the timer reloading, then the sample rate changes, and the DMC timer takes the new value.\
+	                                 ; Now all we need to do is confirm if the DMC timer was reloaded with the fastest sample rate or the slowest sample rate.
+	                                 ; This can be done with two precisely timed reads from open bus. One when the DMC DMA would occur with the faster rate, and one when it would occur with the slower rate.
+	                                 ; And then we can just compare with the results that were recorded on consoles.
+	TXA                              ; Timing stuff.
+	TAY                              ; Timing stuff.
+	DEY                              ; Timing stuff.
+	.byte $30, $00                   ; Timing stuff. 3 cycles if Y is negative, 2 if positive.
+	DEY                              ; Timing stuff.
+	.byte $30, $00                   ; Timing stuff. 3 cycles if Y is negative, 2 if positive.
+	DEY                              ; Timing stuff.
+	.byte $30, $00                   ; Timing stuff. 3 cycles if Y is negative, 2 if positive.
+	DEY                              ; Timing stuff.
+	.byte $30, $00                   ; Timing stuff. 3 cycles if Y is negative, 2 if positive.
+	DEY                              ; Timing stuff.
+	.byte $30, $00                   ; Timing stuff. 3 cycles if Y is negative, 2 if positive.
+	DEY                              ; Timing stuff.
+	.byte $30, $00                   ; Timing stuff. 3 cycles if Y is negative, 2 if positive.
+	                                 ; Timing stuff. in total, 32 cycles, and we balance out the +A from earlier.
+	TXA                              ; We're reading two values, so let's store them in RAM neighboring each other.
+	ASL A                            ; I'll just multiply X (what iteration of this loop are we on?) by two.
+	TAY                              ; And we'll use the Y register for the indexing when writing this stuff to RAM.
+	JSR Clockslide_14                ; Small delay to sync up with the DMA.
+	LDA $4000                        ; If the DMC timer was reloaded with the fast sample rate, the DMC DMA happens during this read
+	STA $500, Y                      ;  - In other words, you would see $00 from this read if the DMA occurred, and $40 if the DMA did not occur.
+	JSR ClockslideFromWord           ; Delay for the other DMA window.
+	.word 365                        ; ^
+	LDA $4000                        ; If the DMC timer was reloaded with the slow sample rate, the  DMC DMA happens during this read
+	STA $501, Y                      ;  - In other words, you would see $00 from this read if the DMA occurred, and $40 if the DMA did not occur.
+	                                 ;
+	INX                              ; Let's run this in a loop, delaying by 1 additional cycle each loop before to write to $4010.
+	CPX #6                           ; And we'll do this six times.
+	BNE TEST_DMCReloadTimingLoop     ;
+	                                 ;
+	LDX #0                           ;
+TEST_DMCReloadTiming_KeyLoop:        ; I had to move the answer key somewhere else in the ROM to fit it in. (I'm running out of bytes.)
+	LDA $500, X                      ; The pattern should be "Early, Early, Early, Early, Late, Late"
+	CMP TEST_DMCReloadTiming_Key, X  ; Which looks like "40 00" "40 00" "40 00" "40 00" "00 40" "00 40"
+	BNE FAIL_DMCReloadTiming         ; Which suggests that writing to $4010 on the same APU cycle that the timer reloads does in-fact use the new value.
+	INX                              ;
+	CPX #12                          ;
+	BNE TEST_DMCReloadTiming_KeyLoop ;
+	                                 ;
+	;; End of Test ;;                ;
+	LDA #1                           ;
+	RTS                              ;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+	
+FAIL_DMCReloadTiming:
+	JMP TEST_Fail
+	
+TEST_DMCReloadTiming_Key:
+	.byte $40, $00, $40, $00, $40, $00, $40, $00, $00, $40, $00, $40
+	
 ;;;;;;;
 	.bank 2	; If I don't do this, the ROM won't compile.
 	.org $C000
@@ -8613,8 +9031,7 @@ TEST_ControllerStrobing:
 	; - if that 1-cycle strobe happens on a get cycle, the controllers actually aren't strobed at all! (See the next error code)
 	; - But if the strobe occurs on a put cycle, the controllers DO get strobed.
 	JSR WaitForVBlank
-	LDA #2
-	STA $4014 ; sync CPU with "get" cycle.
+	JSR OAMDMAWithPage2 ; sync CPU with "get" cycle.
 	DEC $4016 ; (get) (put) (get) (put) (get) [PUT] [GET] : this should strobe the controller.
 	JSR ReadControllerInto50_and_A
 	AND #$7F
@@ -8624,8 +9041,7 @@ TEST_ControllerStrobing:
 	;;; Test 4 [Controller Strobing]: Do controller strobes only happen when the CPU transitions from a get cycle to a put cycle? (continued) ;;;
 	; This results in a 1-cycle strobe of the controller ports, however they actually aren't strobed at all!
 	JSR WaitForVBlank
-	LDA #2
-	STA $4014 ; sync CPU with "get" cycle.
+	JSR OAMDMAWithPage2 ; sync CPU with "get" cycle.
 	LDA <$00  ; (get) (put) (get) 3 CPU cycles.
 	DEC $4016 ; (put) (get) (put) (get) (put) [GET] [PUT] this should not strobe the controller.
 	JSR ReadControllerInto50_and_A
@@ -9284,7 +9700,6 @@ TEST_IFlagLatency:
 	; IRQ should happen here.
 	NOP
 	LDA <$50	; the IRQ routine will overwrite this value, so it should be $00 instead of $5A
-	CMP #00
 	BNE FAIL_IFlagLatency1
 	INC <ErrorCode
 
@@ -9419,7 +9834,6 @@ TEST_IFlagLatency_Branch1:
 	; IRQ should happen here.
 	INX 
 	LDA <$50
-	CMP #$00
 	BNE FAIL_IFlagLatency2
 	INC <ErrorCode
 	
@@ -9551,8 +9965,6 @@ TEST_IFlagLatency_Test_C:
 
 FAIL_IFlagLatency:
 	SEI
-	LDA #0
-	STA $4015
 	JMP TEST_Fail
 ;;;;;;;;;;;;;;;;;
 
@@ -9632,7 +10044,7 @@ TEST_NmiAndBrk:
 	; In an older form of this test, I re-synced to VBlank for every loop, and that resulted in this test taking around 11.5 seconds.
 	; I would like this updated version of this test to *not* take that long, so we're only going to sync to VBlank once and then count cycles to make the NMI land at the right time each loop.
 	LDX #0                             ; Set X to zero for this upcoming loop.
-	LDA #0                             ;
+	TXA                                ;
 	JSR VblSync_Plus_A                 ; Sync the next instruction to scanline 241, dot 0. (This takes upwards of a third of a second.)
 	                                   ; Rendering is already disabled.
 	                                   ; The next NMI is in one frame. (and one ppu cycle... and then one and a half more cpu cycles.)
@@ -9668,7 +10080,7 @@ TEST_NmiAndBrk_ConfirmBRK:             ;
 	BNE FAIL_NmiAndBrk                 ;
 	                                   ; If you count all the CPU cycles of the instructions in this loop, then we have exactly 29510 CPU cycles to get rid of in order to make this loop happen 1 ppu cycle later each iteration relative to vblank.
 	JSR ClockslideFromWord             ;
-	.word 29501                        ;	
+	.word 29502                        ;	
 	JSR EnableNMI                      ; 30 CPU cycles.
 	LDA #0                             ; +2
 	STA <$51                           ; +3
@@ -9730,6 +10142,14 @@ TEST_NmiAndBrk_AnswerNMI:
 	.byte $A4, $A4, $A4, $A4, $A4, $A4, $A4, $A4, $A4, $A4, $36, $36, $36, $36, $36, $36, $36, $36, $36, $36, $36, $36, $36, $36, $36, $26, $26, $26, $26, $26, $26, $26, $26
 TEST_NmiAndBrk_AnswerBRK:
 	.byte $36, $36, $36, $36, $36, $36, $36, $36, $36, $36, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $36, $36, $36, $36, $36, $36, $36, $36
+	
+TEST_NmiAndIrq_AnswerNMI:
+	.byte $A4, $A4, $A4, $A4, $A4, $A4, $A4, $A4, $A4, $A4, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26
+	.byte $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26
+
+TEST_NmiAndIrq_AnswerIRQ:
+	.byte $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
+	.byte $00, $00, $00, $00, $00, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26
 
 	;;;;;;;;;;;;;;;;;;;;;;;
 	;;; NMI Overlap IRQ ;;;
@@ -9853,15 +10273,6 @@ TEST_NmiAndIrq_AnswerIRQLoopOff:       ;
 
 FAIL_NmiAndIrq:
 	JMP TEST_Fail	
-	
-TEST_NmiAndIrq_AnswerNMI:
-	.byte $A4, $A4, $A4, $A4, $A4, $A4, $A4, $A4, $A4, $A4, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26
-	.byte $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26
-
-TEST_NmiAndIrq_AnswerIRQ:
-	.byte $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-	.byte $00, $00, $00, $00, $00, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26, $26
-
 
 
 TEST_APU_Prep:
@@ -9881,8 +10292,8 @@ TEST_APU_Prep:
 
 FAIL_APULengthCounter:
 FAIL_AndDisableAudioChannels:
-	LDA #$00
-    STA $4015	; disable all audio channels.
+	; So uh- all tests now disable audio channels after the test ends, so this isn't really needed any more.
+	; I have removed the STA $4015 business, but everything that already jumps here will still do that.
 	JMP TEST_Fail
 
 TEST_APULengthCounter:
@@ -10009,7 +10420,7 @@ FAIL_APULengthTable:
 ;;;;;;;;;;;;;;;;;
 	
 TEST_APULengthTable:
-	;;; Test 1 [APU Length Table]: What value was the length counter when we write 'n' to address $4003? ;;;
+	;;; Test 1 [APU Length Table]: Does this emulator pass the APU Length Counter test? It's a pre-requisite. ;;;
 	
 	JSR TEST_APULengthCounter
 	LDX #1
@@ -10107,8 +10518,7 @@ TEST_FrameCounterIRQ:
 	LDA #$00	
 	STA $4017	; 4-step mode, enable IRQ
 	JSR Clockslide_30000 ; wait long enough that the IRQ flag would be set.
-	LDA #02
-	STA $4014 ; align with "get" cycle.
+	JSR OAMDMAWithPage2 ; align with "get" cycle.
 	LDA #0 ; (get), (put)
 	LDX #0 ; (get), (put)
 	; TODO: Shouldn't I make sure the SLO instruction works before running this?
@@ -10144,8 +10554,7 @@ TEST_FrameCounterIRQ:
 	LDA #$00	
 	STA $4017	; 4-step mode, enable IRQ
 	JSR Clockslide_30000 ; wait long enough that the IRQ flag would be set.
-	LDA #02
-	STA $4014 ; align with "get" cycle.
+	JSR OAMDMAWithPage2 ; align with "get" cycle.
 	LDA <$00  ; (get), (put), (get)
 	LDA #0    ; (put), (get)
 	LDX #0    ; (put), (get)
@@ -10176,8 +10585,7 @@ TEST_FrameCounterIRQ:
 	
 	;;; Test A [APU Frame Counter IRQ]: Test the timing of the IRQ flag. (see if it's set too early) ;;;
 	JSR WaitForVBlank
-	LDA #02
-	STA $4014 ; sync CPU with "get" cycle
+	JSR OAMDMAWithPage2 ; sync CPU with "get" cycle
 	LDA #$40  ; (get), (put)
 	STA $4017 ; (get), (put), (get), (put) : 4-step mode, clear IRQ flag 
 	LDA #$00  ; (get), (put)
@@ -10199,8 +10607,7 @@ FAIL_FrameCounterIRQ2:
 TEST_FrameCounterIRQ_Continue:
 	;;; Test B [APU Frame Counter IRQ]: Test the timing of the IRQ flag. (see if it's set on the right CPU cycle) ;;;
 	JSR WaitForVBlank
-	LDA #02
-	STA $4014 ; sync CPU with "get" cycle
+	JSR OAMDMAWithPage2 ; sync CPU with "get" cycle
 	LDA #$40  ; (get), (put)
 	STA $4017 ; (get), (put), (get), (put) : 4-step mode, clear IRQ flag 
 	LDA #$00  ; (get), (put)
@@ -10215,8 +10622,7 @@ TEST_FrameCounterIRQ_Continue:
 
 	;;; Test C [APU Frame Counter IRQ]: Test the timing of the IRQ flag. (If the write occurs on a "get" CPU cycle, the IRQ is delayed by 1 CPU cycle) ;;;
 	JSR WaitForVBlank
-	LDA #02
-	STA $4014 ; sync CPU with "get" cycle
+	JSR OAMDMAWithPage2 ; sync CPU with "get" cycle
 	LDA <$00  ; (get), (put), (get)
 	LDA #$40  ; (put), (get)
 	STA $4017 ; (put), (get), (put), (get) : 4-step mode, clear IRQ flag
@@ -10232,8 +10638,7 @@ TEST_FrameCounterIRQ_Continue:
 
 	;;; Test D [APU Frame Counter IRQ]: Test the timing of the IRQ flag. (see if it's set on the correct cycle) ;;;
 	JSR WaitForVBlank
-	LDA #02
-	STA $4014 ; sync with "get" CPU cycle
+	JSR OAMDMAWithPage2 ; sync with "get" CPU cycle
 	LDA <$00  ; (get), (put), (get)
 	LDA #$40  ; (put), (get)
 	STA $4017 ; (put), (get), (put), (get) : 4-step mode, clear IRQ flag
@@ -10249,8 +10654,7 @@ TEST_FrameCounterIRQ_Continue:
 
 	;;; Test E [APU Frame Counter IRQ]: Reading $4015 on the same cycle the IRQ flag is set, will not clear the IRQ flag (it gets set again on the following 2 CPU cycles) ;;;
 	JSR WaitForVBlank
-	LDA #02
-	STA $4014 ; sync with "get" CPU cycle
+	JSR OAMDMAWithPage2 ; sync with "get" CPU cycle
 	LDA <$00  ; (get), (put), (get)
 	LDA #$40  ; (put), (get)
 	STA $4017 ; (put), (get), (put), (get) : 4-step mode, clear IRQ flag
@@ -10265,8 +10669,7 @@ TEST_FrameCounterIRQ_Continue:
 	
 	;;; Test F [APU Frame Counter IRQ]: Reading $4015 on the cycle after the IRQ flag is set, will not clear the IRQ flag (it gets set again on the following CPU cycle) ;;;
 	JSR WaitForVBlank
-	LDA #02
-	STA $4014 ; sync with "get" CPU cycle
+	JSR OAMDMAWithPage2 ; sync with "get" CPU cycle
 	LDA <$00  ; (get), (put), (get)
 	LDA #$40  ; (put), (get)
 	STA $4017 ; (put), (get), (put), (get) : 4-step mode, clear IRQ flag
@@ -10281,8 +10684,7 @@ TEST_FrameCounterIRQ_Continue:
 	
 	;;; Test G [APU Frame Counter IRQ]: Reading $4015 2 cycles after the IRQ flag is set, will not clear the IRQ flag (it gets set again on this CPU cycle) ;;;
 	JSR WaitForVBlank
-	LDA #02
-	STA $4014 ; sync with "get" CPU cycle
+	JSR OAMDMAWithPage2 ; sync with "get" CPU cycle
 	LDA <$00  ; (get), (put), (get)
 	LDA #$40  ; (put), (get)
 	STA $4017 ; (put), (get), (put), (get) : 4-step mode, clear IRQ flag
@@ -10297,8 +10699,7 @@ TEST_FrameCounterIRQ_Continue:
 	
 	;;; Test H [APU Frame Counter IRQ]: Reading $4015 3 cycles after the IRQ flag is set, will clear the IRQ flag (it does not get set again on this CPU cycle) ;;;
 	JSR WaitForVBlank
-	LDA #02
-	STA $4014 ; sync with "get" CPU cycle
+	JSR OAMDMAWithPage2 ; sync with "get" CPU cycle
 	LDA <$00  ; (get), (put), (get)
 	LDA #$40  ; (put), (get)
 	STA $4017 ; (put), (get), (put), (get) : 4-step mode, clear IRQ flag
@@ -10327,8 +10728,7 @@ TEST_FrameCounterIRQ_Continue2:
 	;
 	; The following 4 tests will check 29827, 29828, 29829, and 29830 cycles after resetting the frame counter, and the test after that will verify that the IRQ level detector is not pulled low. (An IRQ did not happen)
 	JSR WaitForVBlank
-	LDA #02
-	STA $4014 ; sync with "get" CPU cycle
+	JSR OAMDMAWithPage2 ; sync with "get" CPU cycle
 	LDA <$00  ; (get), (put), (get)
 	LDA #$40  ; (put), (get)
 	STA $4017 ; (put), (get), (put), (get) : 4-step mode, clear IRQ flag (The CPU was on a "get" cycle when writing that, so the frame counter is reset in 4 CPU cycles.)
@@ -10343,8 +10743,7 @@ TEST_FrameCounterIRQ_Continue2:
 
 	;;; Test J [APU Frame Counter IRQ]: Despite the "Suppress Frame Counter Interrupts" flag being set, the frame counter interrupt flag *will be set* for 2 CPU cycles. (It happens on this cycle) ;;;
 	JSR WaitForVBlank
-	LDA #02
-	STA $4014 ; sync with "get" CPU cycle
+	JSR OAMDMAWithPage2 ; sync with "get" CPU cycle
 	LDA <$00  ; (get), (put), (get)
 	LDA #$40  ; (put), (get)
 	STA $4017 ; (put), (get), (put), (get) : 4-step mode, clear IRQ flag (The CPU was on a "get" cycle when writing that, so the frame counter is reset in 4 CPU cycles.)
@@ -10359,8 +10758,7 @@ TEST_FrameCounterIRQ_Continue2:
 
 	;;; Test K [APU Frame Counter IRQ]: Despite the "Suppress Frame Counter Interrupts" flag being set, the frame counter interrupt flag *will be set* for 2 CPU cycles. (It happens on this cycle too) ;;;
 	JSR WaitForVBlank
-	LDA #02
-	STA $4014 ; sync with "get" CPU cycle
+	JSR OAMDMAWithPage2 ; sync with "get" CPU cycle
 	LDA <$00  ; (get), (put), (get)
 	LDA #$40  ; (put), (get)
 	STA $4017 ; (put), (get), (put), (get) : 4-step mode, clear IRQ flag (The CPU was on a "get" cycle when writing that, so the frame counter is reset in 4 CPU cycles.)
@@ -10375,8 +10773,7 @@ TEST_FrameCounterIRQ_Continue2:
 
 	;;; Test L [APU Frame Counter IRQ]:  Despite the "Suppress Frame Counter Interrupts" flag being set, the frame counter interrupt flag *will be set* for 2 CPU cycles. (It does not happen on this cycle) ;;;
 	JSR WaitForVBlank
-	LDA #02
-	STA $4014 ; sync with "get" CPU cycle
+	JSR OAMDMAWithPage2 ; sync with "get" CPU cycle
 	LDA <$00  ; (get), (put), (get)
 	LDA #$40  ; (put), (get)
 	STA $4017 ; (put), (get), (put), (get) : 4-step mode, clear IRQ flag (The CPU was on a "get" cycle when writing that, so the frame counter is reset in 4 CPU cycles.)
@@ -10394,8 +10791,7 @@ TEST_FrameCounterIRQ_Continue2:
 	; This test is only reliable if the Interrupt Flag Latency test passes.
 	JSR WaitForVBlank
 	LDX #$5A
-	LDA #02
-	STA $4014 ; sync with "get" CPU cycle
+	JSR OAMDMAWithPage2 ; sync with "get" CPU cycle
 	LDA <$00  ; (get), (put), (get)
 	LDA #$40  ; (put), (get)
 	STA $4017 ; (put), (get), (put), (get) : 4-step mode, clear IRQ flag (The CPU was on a "get" cycle when writing that, so the frame counter is reset in 4 CPU cycles.)
@@ -10412,8 +10808,7 @@ TEST_FrameCounterIRQ_Continue2:
 
 	;;; Test N [APU Frame Counter IRQ]: If the CPU's I flag is clear, when exactly does the IRQ occur? ;;;
 	JSR WaitForVBlank
-	LDA #02
-	STA $4014 ; sync with "get" CPU cycle
+	JSR OAMDMAWithPage2 ; sync with "get" CPU cycle
 	LDA <$00  ; (get), (put), (get)
 	LDA #$00  ; (put), (get)
 	STA $4017 ; (put), (get), (put), (get) : 4-step mode, clear IRQ flag (The CPU was on a "get" cycle when writing that, so the frame counter is reset in 4 CPU cycles.)
@@ -10438,8 +10833,7 @@ FAIL_FrameCounterIRQ4:
 TEST_FrameCounterIRQ_Continue3:
 	;;; Test O [APU Frame Counter IRQ]: If the CPU's I flag is clear, when exactly does the IRQ occur? ;;;
 	JSR WaitForVBlank
-	LDA #02
-	STA $4014 ; sync with "get" CPU cycle
+	JSR OAMDMAWithPage2 ; sync with "get" CPU cycle
 	LDA <$00  ; (get), (put), (get)
 	LDA #$00  ; (put), (get)
 	STA $4017 ; (put), (get), (put), (get) : 4-step mode, clear IRQ flag (The CPU was on a "get" cycle when writing that, so the frame counter is reset in 4 CPU cycles.)
@@ -10470,8 +10864,7 @@ FAIL_FrameCounter4Step:
 TEST_FrameCounter4Step:
 	JSR TEST_APU_Prep
 	;;; Test 1 [APU Frame Counter 4-Step Mode]: Verify the timing of the first clock (read 1 cycle early. It's still going) ;;;
-	LDA #2
-	STA $4014
+	JSR OAMDMAWithPage2
 	; CPU is synced with "get" CPU cycle
 	LDA #0    ; (get), (put)
 	STA $4017 ; (get), (put), (get), (put) : Reset the frame counter.
@@ -10494,8 +10887,7 @@ TEST_FrameCounter4Step:
 	INC <ErrorCode
 	
 	;;; Test 2 [APU Frame Counter 4-Step Mode]: Verify the timing of the first clock  (Read the cycle it stops);;;
-	LDA #2
-	STA $4014
+	JSR OAMDMAWithPage2
 	;CPU is synced with "get" CPU cycle
 	LDA #0    ; (get), (put)
 	STA $4017 ; (get), (put), (get), (put) : Reset the frame counter.
@@ -10519,8 +10911,7 @@ TEST_FrameCounter4Step:
 	INC <ErrorCode
 	
 	;;; Test 3 [APU Frame Counter 4-Step Mode]: Verify the timing of the second clock while not inhibiting Frame Counter IRQs (read 1 cycle early. It's still going) ;;;
-	LDA #2
-	STA $4014
+	JSR OAMDMAWithPage2
 	;CPU is synced with "get" CPU cycle
 	LDA #$18  ; (get), (put)
 	STA $4003 ; (get), (put), (get), (put) : Set the length to 2. We don't need to manually clock this one, as we're checking the timing of the 2nd clock.
@@ -10538,8 +10929,7 @@ TEST_FrameCounter4Step:
 	INC <ErrorCode
 	
 	;;; Test 4 [APU Frame Counter 4-Step Mode]: Verify the timing of the second clock while not inhibiting Frame Counter IRQs (Read the cycle it stops) ;;;
-	LDA #2
-	STA $4014
+	JSR OAMDMAWithPage2
 	;CPU is synced with "get" CPU cycle
 	LDA #$18  ; (get), (put)
 	STA $4003 ; (get), (put), (get), (put) : Set the length to 2. We don't need to manually clock this one, as we're checking the timing of the 2nd clock.
@@ -10558,8 +10948,7 @@ TEST_FrameCounter4Step:
 	INC <ErrorCode
 	
 	;;; Test 5 [APU Frame Counter 4-Step Mode]: Verify the timing of the third clock (read 1 cycle early. It's still going) ;;;
-	LDA #2
-	STA $4014
+	JSR OAMDMAWithPage2
 	;CPU is synced with "get" CPU cycle
 	LDA #0    ; (get), (put)
 	STA $4017 ; (get), (put), (get), (put) : Reset the frame counter.
@@ -10582,8 +10971,7 @@ TEST_FrameCounter4Step:
 	INC <ErrorCode	
 	
 	;;; Test 6 [APU Frame Counter 4-Step Mode]: Verify the timing of the third clock  (Read the cycle it stops) ;;;
-	LDA #2
-	STA $4014
+	JSR OAMDMAWithPage2
 	;CPU is synced with "get" CPU cycle
 	LDA #0    ; (get), (put)
 	STA $4017 ; (get), (put), (get), (put) : Reset the frame counter.
@@ -10613,26 +11001,6 @@ TEST_FrameCounter4Step:
 	
 FAIL_FrameCounter4Step2:
 	JMP FAIL_AndDisableAudioChannels
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-TEST_FrameCounterSyncDMC:
-	SEI
-	LDA #$40        ; clear IRQ flag
-	STA $4017
-	LDA #$00        ; mode 0, frame IRQ enabled
-	STA $4017
-	JSR ClockslideFromWord
-	.word 29820 ; 7
-	LDA <$00
-	NOP
-	NOP
-	LDA $4015
-	AND #$40
-	BNE TEST_FrameCounter4Step_Sync
-TEST_FrameCounter4Step_Sync:
-	LDA #$40        ; clear IRQ flag
-	STA $4017
-	RTS
-;;;;;;;
 
 FAIL_FrameCounter5Step:
 	JMP FAIL_AndDisableAudioChannels
@@ -10641,8 +11009,7 @@ FAIL_FrameCounter5Step:
 TEST_FrameCounter5Step:
 	JSR TEST_APU_Prep
 	;;; Test 1 [APU Frame Counter 5-Step Mode]: Verify the timing of the first clock (read 1 cycle early. It's still going) ;;;
-	LDA #2
-	STA $4014
+	JSR OAMDMAWithPage2
 	;CPU is synced with "get" CPU cycle
 	LDA #0    ; (get), (put)
 	STA $4017 ; (get), (put), (get), (put) : Reset the frame counter.
@@ -10663,8 +11030,7 @@ TEST_FrameCounter5Step:
 	INC <ErrorCode
 	
 	;;; Test 2 [APU Frame Counter 5-Step Mode]: Verify the timing of the first clock  (Read the cycle it stops);;;
-	LDA #2
-	STA $4014
+	JSR OAMDMAWithPage2
 	;CPU is synced with "get" CPU cycle
 	LDA #0    ; (get), (put)
 	STA $4017 ; (get), (put), (get), (put) : Reset the frame counter.
@@ -10685,8 +11051,7 @@ TEST_FrameCounter5Step:
 	INC <ErrorCode
 	
 	;;; Test 3 [APU Frame Counter 5-Step Mode]: Verify the timing of the second clock (read 1 cycle early. It's still going) ;;;
-	LDA #2
-	STA $4014
+	JSR OAMDMAWithPage2
 	;CPU is synced with "get" CPU cycle
 	LDA #0    ; (get), (put)
 	STA $4017 ; (get), (put), (get), (put) : Reset the frame counter.
@@ -10707,8 +11072,7 @@ TEST_FrameCounter5Step:
 	INC <ErrorCode
 	
 	;;; Test 4 [APU Frame Counter 5-Step Mode]: Verify the timing of the second clock  (Read the cycle it stops);;;
-	LDA #2
-	STA $4014
+	JSR OAMDMAWithPage2
 	;CPU is synced with "get" CPU cycle
 	LDA #0    ; (get), (put)
 	STA $4017 ; (get), (put), (get), (put) : Reset the frame counter.
@@ -10729,8 +11093,7 @@ TEST_FrameCounter5Step:
 	INC <ErrorCode
 	
 	;;; Test 5 [APU Frame Counter 5-Step Mode]: Verify the timing of the third clock (read 1 cycle early. It's still going) ;;;
-	LDA #2
-	STA $4014
+	JSR OAMDMAWithPage2
 	;CPU is synced with "get" CPU cycle
 	LDA #0    ; (get), (put)
 	STA $4017 ; (get), (put), (get), (put) : Reset the frame counter.
@@ -10751,8 +11114,7 @@ TEST_FrameCounter5Step:
 	INC <ErrorCode
 	
 	;;; Test 6 [APU Frame Counter 5-Step Mode]: Verify the timing of the third clock  (Read the cycle it stops);;;
-	LDA #2
-	STA $4014
+	JSR OAMDMAWithPage2
 	;CPU is synced with "get" CPU cycle
 	LDA #0    ; (get), (put)
 	STA $4017 ; (get), (put), (get), (put) : Reset the frame counter.
@@ -11418,7 +11780,6 @@ DMC_Conflicts_AnswerLoop:
 	JMP DMC_Conflicts_AnswerMid
 DMC_Conflicts_AnswerZero:
 	LDA $500, X
-	CMP #$00
 	BNE FAIL_DMC_Conflicts
 DMC_Conflicts_AnswerMid:
 	INX
@@ -11728,8 +12089,7 @@ TEST_ImpliedDummyRead:
 	LDA #$00	
 	STA $4017	; 4-step mode, enable IRQ
 	JSR Clockslide_30000 ; wait long enough that the IRQ flag would be set.
-	LDA #02
-	STA $4014 ; align with "get" cycle.
+	JSR OAMDMAWithPage2 ; align with "get" cycle.
 	LDA #0    ; (get), (put)
 	LDX #0    ; (get), (put)
 	.byte $1F	; (get) : SLO Absolute, X
@@ -12608,57 +12968,62 @@ PaletteRAM_PreRevG_SkipMSG:
 ;;;;;;;
 
 CalculateDMADuration:
-	; sync the DMC DMA to occur in 50 cycles.
-	LDY #0
-	JSR Clockslide_45
-CalculateDMADuration_Loop:
-	LDA $4000	;+4
-	BEQ CalculateDMADuration_End ;+2
-	; 2+4+2+3 (+4) = 15.
-	; 576 cycles between each DMA.
-	; 576 - 15 = 561
-	; if I stall for 560 cycles, I can read from open bus 1 cycle earlier in relation to the DMA each loop.
-	JSR ClockslideFromWord
-	.word 560
-	INY	; +2
+	                              ; sync the DMC DMA to occur in 50-N cycles.
+	                              ; If N = 0, then this would land directly on the read from $4000.
+	LDY #0                        ; Set Y to 0. The goal here is to calculate 'N' and store that in the Y register.
+	JSR Clockslide_45             ; Basically, we loop CalculateDMADuration_Loop until the DMC DMA lands on the $4000 read,
+CalculateDMADuration_Loop:        ; and every loop should land the DMC DMA 1 CPU cycle closer to the read from $4000.
+	LDA $4000	                  ; +4
+	BEQ CalculateDMADuration_End  ; +2
+	                              ; 2+4+2+3 (+4 from the DMA) = 15 CPU cycles from these instructions.
+	                              ; There are 576 cycles between each DMA with the chosen sample rate.
+	                              ; 576 - 15 = 561
+	                              ; if I stall for 560 cycles, I can read from open bus 1 cycle earlier in relation to the DMA each loop.
+	JSR ClockslideFromWord        ; This stalls for 560 CPU cycles.
+	.word 560                     ; Adding the +2 and +3 from the INY and JMP, we're ready for the next DMC DMA.
+	INY	                          ; +2
 	JMP CalculateDMADuration_Loop ;+3
-CalculateDMADuration_End:
-	RTS
-;;;;;;;
+CalculateDMADuration_End:         ; If branched here, Y holds the number of times we looped here, which is 'N', the number of CPU cycles we're trying to calculate.
+	RTS                           ;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 CycleClockBegin:
-	JSR DMASync_50CyclesRemaining
-	; 50 cycles until the target DMA.	
-	LDA #$4E			; +2 cycles.
-	STA $4010			; +4 cycles. Make this sample loop, and use the SECOND FASTEST DMC rate.
-	JSR Clockslide_44	; [DMC DMA. + 4]
-	; 572 more cycles until the next DMA.
-	JSR Clockslide_500
-	JSR Clockslide_50
-	JSR Clockslide_16
-	RTS
-	
+	JSR DMASync_50CyclesRemaining ; Sync the CPU with a DMC DMA in 50 cycles.
+	                              ; 50 cycles until the target DMA.	
+	LDA #$4E                      ; +2 cycles.
+	STA $4010                     ; +4 cycles. Make this sample loop, and use the SECOND FASTEST DMC rate.
+	JSR Clockslide_44             ; After the RTS, [DMC DMA takes 4 cycles]
+	                              ; 572 more cycles until the next DMA.
+	JSR Clockslide_500            ; 72 more cycles
+	JSR Clockslide_50             ; 22 more cycles
+	JSR Clockslide_16             ; 6 more cycles.
+	RTS                           ; DMC DMA happens after this RTS.
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 CycleClockEnd:
-	; 572-6 cycles to go until the next DMA.
-	SEI
-	JSR Clockslide_500
-	; 72-6 cycles to go. (We need to jump to CalculateDMADuration with 56 cycles remaining)
-	NOP
-	NOP
-	NOP
-	NOP
-	; 56 cycles to go:
-	JSR CalculateDMADuration
-	RTS
-;;;;;;;
+	                         ; The current goal is to jump to CalculateDMADuration such that the DMC DMA inside that subroutine occurs 'N' CPU cycles before the first read from address $4000...
+	                         ; ...where 'N' is the number of CPU cycles between returning from "CycleClockBegin" and reading the opcode of the JSR here (CycleClockEnd).
+	                         ; 566-N cycles to go until the next DMA.
+	SEI                      ; Prevent IRQ's anmd stuff. This takes 2 CPU cycles.
+	JSR ClockslideFromWord   ; We need to jump to CalculateDMADuration with 56-N cycles remaining
+	.word 508                ; Stall exactly long enough to make that happen.
+	JSR CalculateDMADuration ; After returning, the Y register will hold the value of 'N'.
+	RTS                      ;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 CheckDMATiming:
-	JSR CycleClockBegin
-	NOP
-	NOP
-	JSR CycleClockEnd
-	RTS
-;;;;;;;
+	LDY #0                  ; Reset the Y register, in case we fail the timing test here.
+	JSR CycleClockBegin     ; I'm specifically using this subroutine right now, not for "stopwatch" purposes, rather I'm just setting up the DMC DMA with the correct sample rate.
+	JSR ClockslideFromWord  ; Stall until the DMC DMA would land on the read from $4000
+	.word 569               ; (Stall for 569 cycles, since the sample rate is currently set to trigger DMC DMA's 576 cycles apart)
+	LDA $4000               ; Read from open bus.
+	BNE CheckDMATiming_Fail ; If we didn't read "00", just leave.
+	JSR CycleClockBegin     ; Imagine a stopwatch starting the moment this JSR instruction returns.
+	NOP                     ; For this example, we'll make this four cycles long.
+	NOP                     ; We stall for four cycles.
+	JSR CycleClockEnd       ; Now imagine the stop watch halts the moment this JSR instruction begins. Naturally, there's not actually a "stopwatch" that can arbitrarily start and stop whenever.
+CheckDMATiming_Fail:        ; If your emulator hangs here, you might consider looking inside those subroutines.
+	RTS                     ; If this worked, the Y register holds the number of CPU cycles consumed by those two NOP instructions.
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 FAIL_DMCDMAPlusOAMDMA:
 	LDA #0
@@ -12770,8 +13135,6 @@ TEST_DMCDMAPlusOAMDMA_Loop3:
 	BNE TEST_DMCDMAPlusOAMDMA_Loop3
 	
 	;; END OF TEST ;;
-	LDA #0
-	STA $4015 ; stop the DMC from playing.
 	LDA #1
 	RTS
 ;;;;;;;
@@ -12784,8 +13147,6 @@ TEST_DMCDMAPlusOAMDMA_AnswerKey:
 	.byte $02, $01, $02, $01, $02, $00, $01, $02, $03, $03, $04, $03, $04, $03, $04, $03
 
 FAIL_ExplicitDMAAbort:
-	LDA #0
-	STA $4015	; stop the DMC from playing.
 	JMP TEST_Fail
 
 
@@ -12846,8 +13207,6 @@ TEST_ExplicitDMAAbort_Loop2:
 	BNE TEST_ExplicitDMAAbort_Loop2
 
 	;; END OF TEST ;;
-	LDA #0
-	STA $4015 ; disable DMC
 	LDA #1
 	RTS
 ;;;;;;;
@@ -12856,8 +13215,6 @@ TEST_ExplicitDMAAbort_AnswerKey:
 	.byte $04, $04, $04, $04, $04, $04, $03, $04, $01, $01, $00, $00, $00, $00, $00, $00
 
 FAIL_ImplicitDMAAbort:
-	LDA #0
-	STA $4015	; stop the DMC from playing.
 	JMP TEST_Fail
 
 TEST_ImplicitDMAAbort:
@@ -13346,7 +13703,7 @@ TEST_SHA_Behavior3:
 	LDA #High(DMASync_50MinusACyclesRemaining)
 	STA $0582	
 	LDA #$7
-	STA <initialSubTest	; The following test will give error codes, 7, 8, 9, A, B, and C. Error code 6 is probably the only one that will show up.
+	STA <initialSubTest	; The following test will give error codes, 7, 8, 9, A, B, and C. Error code 7 is probably the only one that will show up.
 	PLA
 	
 	JSR TEST_RunSHASHS_AddrInitAXYFS
@@ -13849,6 +14206,56 @@ TEST_MisalignedOAM2_Loop:
 	RTS
 ;;;;;;;	
 	
+TEST_APURegActivation_Finale:
+	LDA #0
+	STA $4015
+	; The controller ports might not have been visible by the OAM DMA, but did the controller ports get clocked?
+	; This used to be an error code, but different consoles behave differently, so let's just print if it did or not.
+	LDA #0
+	STA <dontSetPointer ; prep this, since we're drawing stuff.
+	LDA $4016
+	LDA $4016	; it is assumed the B button is not pressed during the test.
+	LSR A
+	BCS TEST_APURegActivation_ConflictClocked	
+	; And the controller ports were NOT clocked here!
+	LDA <RunningAllTests
+	BNE TEST_APURegActivation_Res1
+	JSR PrintTextCentered
+	.word $2350
+	.byte "OAM DMA Bus Conflict no Clock", $FF
+	JSR ResetScroll
+TEST_APURegActivation_Res1:
+	LDA #5 ; Success Code 1
+	RTS
+	
+TEST_APURegActivation_ConflictClocked:
+	; Bingo! Look at that. The controller ports *were* clocked, but did not appear in OAM!
+	LDA <RunningAllTests
+	BNE TEST_APURegActivation_Res2
+	JSR PrintTextCentered
+	.word $2350
+	.byte "OAM DMA Bus Conflict Clocks", $FF
+	JSR ResetScroll
+TEST_APURegActivation_Res2:
+	LDA #9 ; Success Code 2
+	RTS
+;;;;;;;
+	
+PressStartToContinue:
+	JSR ReadController1
+	LDA <controller_New
+	AND #$10
+	BEQ PressStartToContinue_End
+	JSR SetUpDefaultPalette
+	JSR DisableNMI
+	JSR DisableRendering
+	JSR ClearNametable
+	LDX #$EF ; Due to some tests modifying the stack pointer, it's convenient to put it at EF instead of FF.
+	TXS		 ; This prevents some tests where the resulting stack pointer is 00 from pushing data, and overwriting the bottom of the stack.
+	JMP ReloadMainMenu
+PressStartToContinue_End:
+	RTI
+;;;;;;;
 	
 	.bank 3
 	.org $E000
@@ -13884,7 +14291,7 @@ TEST_ControllerClocking:
 	INC <ErrorCode
 	
 	;;; Test 2 [Controller Clocking]: Reading $4016 while the controllers are being strobed does not update the shift register inside the controller. ;;;
-	; The shift register is constantly being reloaded while it is strobed, so until clearing the strobe, the shift register always returns the A register.
+	; The shift register is constantly being reloaded while it is strobed, so until clearing the strobe, the shift register always returns the A button.
 	; This test will fail if ANY button other than A is being pressed. Do not press any other buttons during this test, thanks. :)
 
 	STA $4016 ; A=1, strobe the controller.
@@ -14334,8 +14741,7 @@ TEST_JSREdgeCases:
 	; This test is actually ran briefly after power on, since the results are used in "CopyReturnAddressToByte0" and "FixRTS"
 	; If the opcode is at address $1234, the return address pushed to the stack is $1236.
 	; An RTS instruction would then return to $1236, and increment the PC to $1237.
-	LDA <IncorrectReturnAddressOffset
-	CMP #0
+	LDA <rtsOff           ; First things first, if this isn't zero fail the test.
 	BNE FAIL_JSREdgeCases
 	INC <ErrorCode
 
@@ -15376,8 +15782,7 @@ TEST_tRegisterQuirks:
 DoSpriteZeroHitTest:
 	JSR WaitForVBlank	
 	JSR EnableRendering
-	LDA #2
-	STA $4014
+	JSR OAMDMAWithPage2
 	JSR WaitForVBlank	
 	JSR DisableRendering_S
 	LDA $2002 ; Read from PPUSTATUS
@@ -15421,8 +15826,7 @@ TEST_StaleBGShiftRegisters:
 	
 	JSR SetUpSpriteZero
 	.byte $06, $C6, $03, $00 ; This is a specific character that will miss this particular sprite zero hit.
-	LDA #2
-	STA $4014
+	JSR OAMDMAWithPage2
 	JSR Test_StaleShiftRegisters_Run
 	BNE FAIL_StaleShiftRegisters
 	INC <ErrorCode
@@ -15441,8 +15845,7 @@ TEST_StaleBGShiftRegisters:
 	
 	JSR SetUpSpriteZero
 	.byte $06, $C8, $03, $00 ; X = 0. Sprite zero will be drawn immediately after rendering is enabled.
-	LDA #2
-	STA $4014
+	JSR OAMDMAWithPage2
 	JSR Test_StaleShiftRegisters_Run
 	BEQ FAIL_StaleShiftRegisters
 	INC <ErrorCode
@@ -15450,8 +15853,7 @@ TEST_StaleBGShiftRegisters:
 	;;; Test 4 [Stale BG Shift Registers]: This is just testing a quirk of the sprite shifters, and how if rendering wasn't enabled when dot 339 occurs, all sprites are treated as X = 0 ;;;
 	JSR SetUpSpriteZero
 	.byte $06, $C8, $03, $80 ; X = 80. Sprite zero will be still drawn immediately after rendering is enabled. (Dot 339 occurred while rendering was still disabled)
-	LDA #2
-	STA $4014
+	JSR OAMDMAWithPage2
 	JSR Test_StaleShiftRegisters_Run
 	BEQ FAIL_StaleShiftRegisters
 
@@ -15595,8 +15997,7 @@ TEST_Scanline0Sprites_ClearPg2: ; clear page 2 (used for OAM DMA) with all zeroe
 		
 	JSR WaitForVBlank ; Wait for vblank
 	JSR EnableRendering
-	LDA #2
-	STA $4014
+	JSR OAMDMAWithPage2
 	JSR WaitForVBLSpriteZeroHit; Wait for vblank and load A with $2002.6
 	BNE FAIL_Scanline0Sprites1 ; If the sprite zero hit *DID* occur, the test has failed, since a Y coordinate of 0 should draw the sprite on scanline 1.
 	INC <ErrorCode
@@ -15998,7 +16399,7 @@ TEST_BGSerialIn_Loop:
 TEST_BGSerialIn_WasteACycle:
 	DEY                                                          ; +2 = 106
 	BEQ TEST_BGSerialIn_Exit ; Exit the loop if Y = 0.           ; +2 = 108
-	LDA <$00                                                     ; +3 = 111
+	NOP                                                          ; +3 = 111 (Oof, the branch here now crosses a page boundary?! This NOP is +2 cycles, but the branch took one more than expected.)
 	JMP TEST_BGSerialIn_Loop                                     ; +3 = 114
 TEST_BGSerialIn_Exit:
 	LDA $2002                ; Anyway, I could've just done that once instead of across the entire screen, but it was suggested to make it more visible.
@@ -16015,6 +16416,15 @@ FAIL_BGSerialIn2:
 	JMP FAIL_BGSerialIn
 ;;;;;;;;;;;;;;;;;
 
+VerifySprOverflowFlag:
+	JSR sprOverflow_Setup
+	JSR EnableRendering	; Enable both the background and sprites.
+	JSR Clockslide_3000 ; wait long enough for these to render.
+	LDA $2002
+	AND #$20 ; Bit 5 holds the sprite overflow flag
+	RTS
+;;;;;;;
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;                ENGINE                   ;;
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -16026,9 +16436,8 @@ DPCM_Sample_05:
 		
 MarkTestToSkip:
 	STX <Copy_X
-	LDX <menuCursorYPos           ; X = which test from the current suite
-	TXA
-	ASL A				          ; Double X, since we're reading a 2-byte word from a list of 2-byte words.
+	LDA <menuCursorYPos           ; A = which test from the current suite
+	ASL A				          ; Double A, since we're reading a 2-byte word from a list of 2-byte words.
 	TAX
 	
 	LDA <suitePointerList+1,X
@@ -16092,8 +16501,21 @@ AddYToNameOffset0:
 AddYToNameOffset1:
 	RTS
 ;;;;;;;
-		
-	.org $EDC0	
+
+SetUpSpriteZero:
+	JSR CopyReturnAddressToByte0
+	LDY #0
+SetUpSpriteZero_Loop:
+	LDA [$0000], Y
+	STA $200, Y
+	INY
+	CPY #$4
+	BNE SetUpSpriteZero_Loop
+	JSR FixRTS
+	RTS
+;;;;;;;
+
+	.org $EDC0	; Superfluous .org, as there are zero bytes of padding here.
 DPCM_Sample_90:
 	.byte $90, $90, $90, $90, $90, $90, $90, $90, $90, $90, $90, $90, $90, $90, $90, $90
 	.byte $90
@@ -16115,27 +16537,12 @@ DMASyncWithXX_Start: ; I moved this to a subroutine so I can save bytes.
 DMASyncWithXX_End: ; I moved this to a subroutine so I can save bytes.
 	LDA #$0F ; don't loop, continue at max speed. +2 (9)
 	STA $4010 
-	LDA <$00  
-	LDA Copy_A
-	JSR Clockslide_100 ; Note to self, do not try to optimize with ClockslideFromWord, as write cycles throw off the DMA timing.
-	JSR Clockslide_100 ; ^
-	JSR Clockslide_100 ; ^
-	JSR Clockslide_38  ; ^
-	NOP                ; ^
-	CMP <$C9           ; ^
+	JSR Clockslide_300 ; Note to self, do not try to optimize with ClockslideFromWord.
+	JSR Clockslide_40  ; ^
+	JSR Clockslide_19
 	RTS
 ;;;;;;;
 
-	.org $EE40	
-DPCM_Sample_68:
-	.byte $68, $68, $68, $68, $68, $68, $68, $68, $68, $68, $68, $68, $68, $68, $68, $68
-	.byte $68
-	
-	.org $EE80	
-DPCM_Sample_A5:
-	.byte $A5, $A5, $A5, $A5, $A5, $A5, $A5, $A5, $A5, $A5, $A5, $A5, $A5, $A5, $A5, $A5
-	.byte $A5
-	
 SetPPUSCROLLFromWord:	; pretty much the same as SetPPUADDRFromWord, but it writes to $2005.
 	STA <$FF
 	STY <$FE
@@ -16153,35 +16560,10 @@ SetPPUSCROLLFromWord:	; pretty much the same as SetPPUADDRFromWord, but it write
 	LDA <$FF
 	RTS
 ;;;;;;;
-	
-	.org $EEC0	
-DPCM_Sample_60:
-	.byte $60, $60, $60, $60, $60, $60, $60, $60, $60, $60, $60, $60, $60, $60, $60, $60
-	.byte $60, $60, $60, $60, $60, $60, $60, $60, $60, $60, $60, $60, $60, $60, $60, $60
-	.byte $60
-	
-SetUpSpriteZero:
-	JSR CopyReturnAddressToByte0
-	LDY #0
-SetUpSpriteZero_Loop:
-	LDA [$0000], Y
-	STA $200, Y
-	INY
-	CPY #$4
-	BNE SetUpSpriteZero_Loop
-	JSR FixRTS
-	RTS
-;;;;;;;
 
-	.org $EF00	
-DPCM_Sample_48:
-	.byte $48, $48, $48, $48, $48, $48, $48, $48, $48, $48, $48, $48, $48, $48, $48, $48
-	.byte $48
-	
 DMASyncWith40:
 	; This function very reliably exits with exactly 50 CPU cycles until the DMA occurs.
 	; However, it relies on open bus behavior, with the consequence of an infinite loop if not correctly emulated.
-	STA <Copy_A
 	LDA #$F8 ; Sample address $FE00.
 	JSR DMASyncWithXX_Start
 DMASync40_Loop:
@@ -16189,14 +16571,25 @@ DMASync40_Loop:
 	;	[Read AD] [Read 00] [Read 40] [DMA PUT (1)] [DMA GET (2)] [DMA PUT (3)] [DMA GET (4)] [Read open bus (5)]
 	CMP #$40
 	BNE DMASync40_Loop ; If the DMA occurs, LDA $5000 will read $40 (Setting zero flag) ; +2 (7)
-	JSR DMASyncWithXX_End ; Set the sample to non-looping, restore A, and clockslide a bit.
-	RTS 
-;;;;;;;
+	JMP DMASyncWithXX_End ; Set the sample to non-looping, restore A, and clockslide a bit.
+
+LSM_CopySuitePointerToByte0: ; I moved this subroutine over here to make space. It's relatively far from where it gets used, but now there's zero bytes of padding here between this routine and the .org
+	LDA <suitePointer
+	STA <$00
+	LDA <suitePointer+1
+	STA <$01
+	RTS
+;;;;;;
+
+
+	.org $EE40 
+DPCM_Sample_68:
+	.byte $68, $68, $68, $68, $68, $68, $68, $68, $68, $68, $68, $68, $68, $68, $68, $68
+	.byte $68
 
 DMASyncWith48:
 	; This function very reliably exits with exactly 50 CPU cycles until the DMA occurs.
 	; However, it relies on open bus behavior, with the consequence of an infinite loop if not correctly emulated.
-	STA <Copy_A	
 	LDA #$BC ; Sample address $EF00.
 	JSR DMASyncWithXX_Start
 DMASync48_Loop:
@@ -16204,14 +16597,12 @@ DMASync48_Loop:
 	;	[Read AD] [Read 00] [Read 40] [DMA PUT (1)] [DMA GET (2)] [DMA PUT (3)] [DMA GET (4)] [Read open bus (5)]
 	CMP #$48
 	BNE DMASync48_Loop ; If the DMA occurs, LDA $4000 will read $48 (Setting zero flag) ; +2 (7)
-	JSR DMASyncWithXX_End ; Set the sample to non-looping, restore A, and clockslide a bit.
-	RTS
+	JMP DMASyncWithXX_End ; Set the sample to non-looping, restore A, and clockslide a bit.
 ;;;;;;;
 	
 DMASyncWith60:
 	; This function very reliably exits with exactly 50 CPU cycles until the DMA occurs.
 	; However, it relies on open bus behavior, with the consequence of an infinite loop if not correctly emulated.
-	STA <Copy_A
 	LDA #$BB ; Sample address $EEC0.
 	JSR DMASyncWithXX_Start
 DMASync60_Loop:
@@ -16219,14 +16610,12 @@ DMASync60_Loop:
 	;	[Read AD] [Read 00] [Read 40] [DMA PUT (1)] [DMA GET (2)] [DMA PUT (3)] [DMA GET (4)] [Read open bus (5)]
 	CMP #$60
 	BNE DMASync60_Loop ; If the DMA occurs, LDA $4000 will read $60 (Setting zero flag) ; +2 (7)
-	JSR DMASyncWithXX_End ; Set the sample to non-looping, restore A, and clockslide a bit.
-	RTS
+	JMP DMASyncWithXX_End ; Set the sample to non-looping, restore A, and clockslide a bit.
 ;;;;;;;
 	
 DMASyncWithA5:
 	; This function very reliably exits with exactly 50 CPU cycles until the DMA occurs.
 	; However, it relies on open bus behavior, with the consequence of an infinite loop if not correctly emulated.
-	STA <Copy_A
 	LDA #$BA ; Sample address $EE80.
 	JSR DMASyncWithXX_Start
 DMASyncA5_Loop:
@@ -16234,14 +16623,17 @@ DMASyncA5_Loop:
 	;	[Read AD] [Read 00] [Read 40] [DMA PUT (1)] [DMA GET (2)] [DMA PUT (3)] [DMA GET (4)] [Read open bus (5)]
 	CMP #$A5
 	BNE DMASyncA5_Loop ; If the DMA occurs, LDA $4000 will read $A5 (Setting zero flag) ; +2 (7)
-	JSR DMASyncWithXX_End ; Set the sample to non-looping, restore A, and clockslide a bit.
-	RTS
+	JMP DMASyncWithXX_End ; Set the sample to non-looping, restore A, and clockslide a bit.
 ;;;;;;;
-	
+
+	.org $EE80	
+DPCM_Sample_A5:
+	.byte $A5, $A5, $A5, $A5, $A5, $A5, $A5, $A5, $A5, $A5, $A5, $A5, $A5, $A5, $A5, $A5
+	.byte $A5
+
 DMASyncWith68:
 	; This function very reliably exits with exactly 50 CPU cycles until the DMA occurs.
 	; However, it relies on open bus behavior, with the consequence of an infinite loop if not correctly emulated.
-	STA <Copy_A
 	LDA #$B9 ; Sample address $EE40.
 	JSR DMASyncWithXX_Start
 DMASync68_Loop:
@@ -16249,14 +16641,12 @@ DMASync68_Loop:
 	;	[Read AD] [Read 00] [Read 40] [DMA PUT (1)] [DMA GET (2)] [DMA PUT (3)] [DMA GET (4)] [Read open bus (5)]
 	CMP #$68
 	BNE DMASync68_Loop ; If the DMA occurs, LDA $4000 will read $68 (Setting zero flag) ; +2 (7)
-	JSR DMASyncWithXX_End ; Set the sample to non-looping, restore A, and clockslide a bit.
-	RTS
+	JMP DMASyncWithXX_End ; Set the sample to non-looping, restore A, and clockslide a bit.
 ;;;;;;;
 	
 DMASyncWith90:
 	; This function very reliably exits with exactly 50 CPU cycles until the DMA occurs.
 	; However, it relies on open bus behavior, with the consequence of an infinite loop if not correctly emulated.
-	STA <Copy_A
 	LDA #$B7 ; Sample address $EDC0.
 	JSR DMASyncWithXX_Start
 DMASync90_Loop:
@@ -16264,14 +16654,12 @@ DMASync90_Loop:
 	;	[Read AD] [Read 00] [Read 40] [DMA PUT (1)] [DMA GET (2)] [DMA PUT (3)] [DMA GET (4)] [Read open bus (5)]
 	CMP #$90
 	BNE DMASync90_Loop ; If the DMA occurs, LDA $4000 will read $90 (Setting zero flag) ; +2 (7)
-	JSR DMASyncWithXX_End ; Set the sample to non-looping, restore A, and clockslide a bit.
-	RTS
+	JMP DMASyncWithXX_End ; Set the sample to non-looping, restore A, and clockslide a bit.
 ;;;;;;;
 	
 DMASyncWith05:
 	; This function very reliably exits with exactly 50 CPU cycles until the DMA occurs.
 	; However, it relies on open bus behavior, with the consequence of an infinite loop if not correctly emulated.
-	STA <Copy_A
 	LDA #$B5 ; Sample address $EDC0.
 	JSR DMASyncWithXX_Start
 DMASync05_Loop:
@@ -16279,9 +16667,46 @@ DMASync05_Loop:
 	;	[Read AD] [Read 00] [Read 40] [DMA PUT (1)] [DMA GET (2)] [DMA PUT (3)] [DMA GET (4)] [Read open bus (5)]
 	CMP #$05
 	BNE DMASync05_Loop ; If the DMA occurs, LDA $4000 will read $05 (Setting zero flag) ; +2 (7)
-	JSR DMASyncWithXX_End ; Set the sample to non-looping, restore A, and clockslide a bit.
-	RTS
+	JMP DMASyncWithXX_End ; Set the sample to non-looping, restore A, and clockslide a bit.
 ;;;;;;;
+
+	.org $EEC0	
+DPCM_Sample_60:
+	.byte $60, $60, $60, $60, $60, $60, $60, $60, $60, $60, $60, $60, $60, $60, $60, $60
+	.byte $60, $60, $60, $60, $60, $60, $60, $60, $60, $60, $60, $60, $60, $60, $60, $60
+	.byte $60
+
+	.org $EF00	
+DPCM_Sample_48:
+	.byte $48, $48, $48, $48, $48, $48, $48, $48, $48, $48, $48, $48, $48, $48, $48, $48
+	.byte $48
+
+; I moved this answer key over here to save space.
+TEST_2007StressTest_Key: ; This is every other byte from the data. Honestly a real shame half the bytes are affected by analogue behavior.
+	.byte $02, $C0, $46, $46, $03, $C0, $06, $06
+	.byte $04, $C1, $6C, $6C, $05, $C1, $60, $60
+	.byte $06, $C1, $60, $60, $07, $C1, $06, $06
+	.byte $08, $C2, $66, $66, $09, $C2, $66, $66
+	.byte $0A, $C2, $24, $24, $0B, $C2, $66, $66
+	.byte $0C, $C3, $66, $66, $0D, $C3, $64, $64
+	.byte $0E, $C3, $60, $60, $0F, $C3, $60, $60
+	.byte $10, $C4, $66, $66, $11, $C4, $66, $66
+	.byte $12, $C4, $18, $18, $13, $C4, $0C, $0C
+	.byte $14, $C5, $6C, $6C, $15, $C5, $60, $60
+	.byte $16, $C5, $76, $76, $17, $C5, $72, $72
+	.byte $18, $C6, $66, $66, $19, $C6, $7C, $7C
+	.byte $1A, $C6, $3C, $3C, $1B, $C6, $7C, $7C
+	.byte $1C, $C7, $3C, $3C, $1D, $C7, $7E, $7E
+	.byte $1E, $C7, $66, $66, $1F, $C7, $66, $66
+	.byte $00, $C0, $3C, $3C, $01, $C0, $18, $18
+	.byte $02, $00, $FF, $FF, $00, $00, $FF, $FF
+	.byte $00, $00, $FF, $FF, $00, $00, $FF, $FF
+	.byte $00, $00, $FF, $FF, $00, $00, $FF, $FF
+	.byte $00, $00, $FF, $FF, $00, $00, $FF, $FF
+	.byte $00, $C0, $66, $66, $01, $C0, $38, $38
+	.byte $02, $02
+	
+; 5 bytes of padding.
 	
 	.org $EFC0
 TEST_DMC_ConflictsSample:
@@ -16290,8 +16715,154 @@ TEST_DMC_ConflictsSample:
 	.byte $FF, $FF, $FF, $FF, $FF, $FF, $FF, $FF, $FF, $FF, $FF, $FF, $FF, $FF, $FF, $FF
 	.byte $FF, $FF, $FF, $FF, $FF, $FF, $FF, $FF, $FF, $FF, $FF, $FF, $FF, $FF, $FF, $FF
 	; yes, the sample does technically include the first byte at $F000, but the test that uses this sample doesn't care.
-; Just a ton of helper functions letting me save some bytes in the tests, and also key functions for loading and navigating the main menu.
 	.org $F000
+
+	; It is important that this function doesn't move around and cause branches to start crossing page boundaries.
+Sync_ToPreRenderDot324:
+	; Syncing the CPU to dot 1 of Line 0 is not very easy, since there's the even/odd frame skipping dot 0 issue.
+	SEI
+	LDA #$00
+	STA $4017 ; enable the frame counter IRQ. (Used to determine get/put cycle later)
+	JSR WaitForVBlank
+	JSR New_VBL_Sync
+	; (this function syncs to cycle 0 of scanline 241)
+	; However, we do not know if this is an even or an odd frame.
+	; If this is an even frame and rendering is enabled, dot 0 is skipped, which means the next VBlank would be 1 dot earlier.
+	; VBlank flag is set on cycle 1 of scanline 241.
+	; Each scanline has 341 cycles, and there are 262 scanlines. 341*262 = 89342
+	; Which means there is either 29780.33 or 29780.66 CPU cycles until next VBlank.
+	; So to verify if this is an even or odd frame, we [enable rendering, wait 1 frame, disable rendering, wait 1 frame] 3 times.
+	; At which point, the VBlank flag will be set exactly 1 CPU cycle later on odd frames than on an even frame.
+	; This tells us what the alignment is, at which point we can stall for precise amounts of CPU cycles to line things up depending on if this is even or odd.
+	JSR EnableRendering
+	JSR Clockslide_29780
+	JSR DisableRendering
+	JSR Clockslide_29780
+	
+	JSR EnableRendering
+	JSR Clockslide_29780
+	JSR DisableRendering
+	JSR Clockslide_29780
+
+	JSR EnableRendering
+	JSR Clockslide_29780
+	JSR DisableRendering
+	JSR Clockslide_29780
+	; Okay, after all that has occurred, we are either on:
+	; Scanline 241, cycle 205 (ODD FRAME)
+	; Scanline 241, cycle 208 (EVEN FRAME)
+	;
+	; Keep rendering disabled.
+	; Wait until a few cycles before VBlank, then read from $2002.
+	; There's either:
+	; (89342 - (341+205)) = 88796 PPU Cycles, or 29598.66 CPU cycles (ODD FRAME)
+	; (89342 - (341+208)) = 88793 PPU Cycles, or 29597.66 CPU cycles (EVEN FRAME)
+	; So let's stall for 29595 Cycles and go from there.
+	JSR ClockslideFromWord
+	.word 29595
+	; 2.66 or 3.66 cycles to go.
+	LDA $2002
+	PHA
+	JSR ClockslideFromWord
+	.word 1791
+
+	PLA
+	BPL Sync_ToLine0Dot1_Odd
+Sync_ToLine0Dot1_Even:
+	; 13.33 CPU cycles
+	LDA <$00
+	; Current objective: Determine if we are on a "get" or "put" cycle.
+	LDA #0
+	LDX #0
+	.byte $1F
+	.word $4015 ; SLO $4015, X
+	; if this next cycle is a "put", A = $00. If this next cycle is a "get" A = $80.
+	; if the write to $4014 is on a "put" cycle, then there's a 1 cycle delay.
+	PHA
+	LDA #2
+	STA $4014
+	PLA
+	BMI Sync_ToLine0Dot1_Get
+Sync_ToLine0Dot1_Get:
+	JSR EnableRendering
+	RTS
+Sync_ToLine0Dot1_Odd:
+	; 11.33 CPU cycles
+	NOP
+	NOP
+	JSR ClockslideFromWord
+	.word 59560
+	; Current objective: Determine if we are on a "get" or "put" cycle.
+	LDA #0
+	LDX #0
+	.byte $1F
+	.word $4015 ; SLO $4015, X
+	; if this next cycle is a "put", A = $00. If this next cycle is a "get" A = $80.
+	; if the write to $4014 is on a "put" cycle, then there's a 1 cycle delay.
+	PHA
+	LDA #2
+	STA $4014
+	PLA
+	BMI Sync_ToLine0Dot1_Get2
+Sync_ToLine0Dot1_Get2:
+	JSR EnableRendering
+	RTS
+;;;;;;;
+
+Sync_ToLine0Dot1:
+	JSR Sync_ToPreRenderDot324
+	RTS
+;;;;;;;
+
+Sync_ToSpriteFlagsClearing:
+	; see TEST_2002FlagTiming
+	SEI
+	LDA #$00
+	STA $4017 ; enable the frame counter IRQ. (Used to determine get/put cycle later)
+	; We actually want to sync to the moment the sprite flags are cleared, rather than vblank beginning.
+	; This will be a lot easier if we use the sprite overflow flag, rather than sprite zero hit.
+	; Right now, page 7 should be all zeroes, which is convenient, because if used a OAM data that would set the sprite overflow flag.
+	JSR WaitForVBlank ; rough VBL sync. We are somewhere between dot 25, and dot 47. Assume 47 since that's the extreme that's ahead.
+	LDA #7
+	STA $4014
+	JSR DisableRendering
+	; Assume we're on scanline 245, dot 336.
+	; Aim for the end of the CPU read occurring on scanline 0 dot 1.
+	
+	JSR ClockslideFromWord
+	.word 1914
+	LDA <$00
+	LDX #0
+Sync_ToSpriteFlagsClearingLoop:
+	LDA #$08
+	NOP
+	STA $2001 ; rendering enabled on dot 321 of scanline 0. (this first time this is ran, at least.)
+	JSR ReadFrom2002WithExactTiming
+	TYA
+	AND #$20
+	STA <$50 ; stalling for 3 cycles without changing flags.
+	NOP
+	NOP
+	NOP
+	NOP
+	BNE Sync_ToSpriteFlagsClearingLoop
+	
+	LDA #0
+	LDX #0
+	.byte $1F
+	.word $4015 ; SLO $4015, X
+	; if this next cycle is a "put", A = $00. If this next cycle is a "get" A = $80.
+	; if the write to $4014 is on a "put" cycle, then there's a 1 cycle delay.
+	PHA
+	LDA #2
+	STA $4014
+	PLA
+	BMI Sync_TSFC_Get
+Sync_TSFC_Get:	
+	RTS
+;;;;;;;
+
+; Just a ton of helper functions letting me save some bytes in the tests, and also key functions for loading and navigating the main menu.
 
 EnableRendering:; Enables rending both sprites and background. Does not affect the other mask flags.
 	PHA
@@ -16439,16 +17010,11 @@ ClearRAMExceptPage3: ; Clears RAM from $0000 to $07FF, except leaving $0300 thro
 	LDX #0
 ClearRamLoop:
 	STA <$00,X
-	STA $200,X
+	;STA $200,X Briefly after ClearRAMExceptPage3 runs, I run a routine overwriting page 2 with all FF's.
 	STA $400,X
-	STA $500,X
-	STA $600,X
-	STA $700,X
 	INX
-	BNE ClearRamLoop	
-	RTS
-;;;;;;;
-
+	BNE ClearRamLoop
+	; flow into the code that clears the rest on RAM.
 ClearPage5: ; Page 5 is reserved for RAM used by tests. It's a good idea to clear this before any tests.
 	LDA #0
 	LDX #0
@@ -16472,26 +17038,11 @@ ClearPage5ZPLoop:
 ClearPage2: ; Page 2 is reserved for OAM. Let's clear it with FFs.
 	STX <Copy_X	; Keep a copy of X
 	LDA #$FF
-	LDX #$F
-ClearPage2Loop:
+	LDX #0
+ClearPage2Loop: ; There is no need to unroll/optimize this loop. The bytes saved is worth more than the cpu cycles saved.
 	STA $200,X
-	STA $210,X
-	STA $220,X
-	STA $230,X
-	STA $240,X
-	STA $250,X
-	STA $260,X
-	STA $270,X
-	STA $280,X
-	STA $290,X
-	STA $2A0,X
-	STA $2B0,X
-	STA $2C0,X
-	STA $2D0,X
-	STA $2E0,X
-	STA $2F0,X
-	DEX
-	BPL ClearPage2Loop
+	INX
+	BNE ClearPage2Loop
 	LDX <Copy_X ; restore X
 	RTS
 ;;;;;;;
@@ -16523,8 +17074,13 @@ PT_dontSetPointer:
 	STA $2006
 PTloop:
 	LDA [$0000],Y
+	BPL PTloop_Cont
 	CMP #$FF
 	BEQ PTpostLoop
+	JSR PrintTextSpecialString
+	JMP PTloop
+	
+PTloop_Cont:
 	TAX
 	LDA AsciiToCHR-32, X ; convert from ascii to my 0123456789ABCDEFGHI... format
 	LDX <HighlightTextPrinted
@@ -16545,6 +17101,45 @@ PTskipFixRTS:
 	LDA <Copy_A ; Restore A
 	RTS
 ;;;;;;;
+
+
+PrintTextSpecialString:
+	; If the character we're reading is from a special list, we need to substitute it.
+	; This was a byte-saving measure so I didn't have the string "absolute" or "zeropage" in the ROM dozens of times.
+	AND #$7
+	TAX
+	STY <$40
+	LDY PrintTextSpecLengths, X
+	STY <$41 ; It's okay to use this, since it will be set to 0 by the time this routine is through.
+	LDY PrintTextSpecOffsets, X
+PT_SpecialCharLoop:
+	LDA PrintTextSpecialStrings, Y
+	TAX
+	LDA AsciiToCHR-32, X ; convert from ascii to my 0123456789ABCDEFGHI... format
+	LDX <HighlightTextPrinted
+	BEQ PT_SkipHighlight1
+	ORA #$80
+PT_SkipHighlight1:
+	STA $2007
+	INY
+	DEC <$41
+	BNE PT_SpecialCharLoop
+	LDY <$40
+	INY
+	RTS
+;;;;;;;
+
+PrintTextSpecialStrings:
+	.byte " indirect"
+	.byte " zeropage"
+	.byte " absolute"
+	.byte " immediate"
+	.byte "Unofficial Instructions: "
+
+PrintTextSpecOffsets:
+	.byte 0, 9, 18, 27, 37
+PrintTextSpecLengths:
+	.byte 9, 9, 9, 10, 25
 
 PrintTextCentered:
 	; Following a JSR here should be .word $HiLo (the target PPU Address)
@@ -16568,17 +17163,33 @@ PrintTextCentered:
 	JSR AddAToByte0
 	; Get length of the string.
 PTC_dontSetPointer:
-	LDY #0
+	LDY #$FF
+	LDA #$0
+	STA <$40
 PTCGetLength:
 	INY
 	LDA [$0000],Y
+	BPL PTCGetLength
 	CMP #$FF
-	BNE PTCGetLength	
+	BEQ PTCGetLength_Exit
+	STY <$42
+	AND #$7
+	TAX
+	LDY PrintTextSpecLengths, X
+	TYA
+	STA <$40
+	LDY <$42
+	JMP PTCGetLength
+	
+		
+PTCGetLength_Exit:
 	LDA <$04 ; take pointer low byte
 	AND #$E0  ; remove low 5 bits
 	ORA #$10  ; add bit 5
 	STA <$04
 	TYA
+	CLC
+	ADC <$40 ; If we encountered a special string, we need to add 9 to the length.
 	LSR A ; divide length by 2
 	EOR #$FF ; make negative
 	CLC
@@ -16593,8 +17204,13 @@ PTCGetLength:
 	LDY #0
 PTCloop:
 	LDA [$0000],Y
+	BPL PTCloop_Cont
 	CMP #$FF
 	BEQ PTCpostLoop
+	JSR PrintTextSpecialString
+	JMP PTCloop
+	
+PTCloop_Cont:
 	TAX
 	LDA AsciiToCHR-32, X ; convert from ASCII to my 0123456789ABCDEFGHI... format
 	LDX <HighlightTextPrinted
@@ -16616,14 +17232,10 @@ PTCskipFixRTS:
 	RTS
 ;;;;;;;
 
-
 Print32Bytes:
 	; Following a JSR here should be .word $HiLo (the target PPU Address)
 	; And following that word should be a second .word, acting as the "target address"
 	; print the 32 bytes found at the target address at the target PPU address.
-	STA <Copy_A
-	STY <Copy_Y
-	STX <Copy_X
 	JSR CopyReturnAddressToByte0
 	LDA $2002
 	LDY #$01
@@ -16678,16 +17290,10 @@ P32SkipADDR:
 	; post loop
 	LDY #02
 	JSR FixRTS
-	LDX <Copy_X
-	LDY <Copy_Y
-	LDA <Copy_A
 	RTS
 ;;;;;;;
 
 PrintCHR:	; Pretty much the same thing as "PrintText" but don't convert from ASCII.
-	STA <Copy_A
-	STY <Copy_Y
-	STX <Copy_X
 	LDA <dontSetPointer
 	BNE PChr_dontSetPointer
 	JSR CopyReturnAddressToByte0
@@ -16717,10 +17323,7 @@ PChrpostLoop:
 	LDA <dontSetPointer
 	BNE PChrskipFixRTS
 	JSR FixRTS
-	LDY <Copy_Y
 PChrskipFixRTS:
-	LDX <Copy_X
-	LDA <Copy_A
 	RTS
 ;;;;;;;
 
@@ -16801,100 +17404,101 @@ ReadPalLoop:
 
 DefaultPalette:	; The default palette for the main menu.
 	.byte $2D,$2D,$30,$30,$0F,$00,$30,$21,$0F,$26,$26,$26,$0F,$2D,$2D,$0F
-	.byte $2D,$30,$30,$30,$0F,$30,$30,$30,$0F,$30,$30,$30,$0F,$26,$26,$26	
+	.byte $2D,$30,$30,$30,$0F,$30,$30,$30,$0F,$30,$30,$30,$0F,$26,$26,$26
+AllTestMenuPalette:	; The color palette used in the results screen of the all-test-menu.
+	.byte $2D,$30,$30,$30,$0F,$21,$21,$21,$0F,$26,$26,$26,$0F,$26,$06,$21
+	.byte $2D,$30,$30,$30,$0F,$31,$31,$31,$0F,$30,$30,$30,$0F,$30,$30,$30	
+SetUpAllTestMenuPalette:
+	LDY #$20
+	.byte $9D ; CMP Absolute (skip the upcoming LDY)
 SetUpDefaultPalette: ; This function overwrites palette RAM with the values in the above table.
+	LDY #0
 	LDA #$3F
 	STA $2006
 	LDA #$00
 	STA $2006
-	LDY #0
+	LDX #0
 SetUpPaletteLoop:
 	LDA DefaultPalette,Y
 	STA $2007
 	INY
-	CPY #32
+	INX
+	CPX #32
 	BNE SetUpPaletteLoop
 	RTS
 ;;;;;;;
-
-AllTestMenuPalette:	; The color palette used in the results screen of the all-test-menu.
-	.byte $2D,$30,$30,$30,$0F,$21,$21,$21,$0F,$26,$26,$26,$0F,$26,$06,$21
-	.byte $2D,$30,$30,$30,$0F,$31,$31,$31,$0F,$30,$30,$30,$0F,$30,$30,$30	
-SetUpAllTestMenuPalette: ; This function overwrites palette RAM with the values in the above table.
-	LDA #$3F
-	STA $2006
-	LDA #$00
-	STA $2006
-	LDY #0
-SetUpAllTestMenuPaletteLoop:
-	LDA AllTestMenuPalette,Y
-	STA $2007
-	INY
-	CPY #32
-	BNE SetUpAllTestMenuPaletteLoop
-	RTS
-;;;;;;;
 	
-CopyReturnAddressToByte0: ; Several helper functions have a series of bytes following them that need to be read to adjust how the function runs.
-	; For instance, JSR PrintText has a .word, and a string+terminator following a .byte
-	; This function just takes the return address from the previous JSR instruction, adds 1 to it, and stores both bytes in a word at address $0000
-	; That way, you can easily run LDA [$0000], Y to read the bytes that followed the JSR instruction.
-	; NOTE: This will corrupt the stack. see FixRTS below.
-	; NOTE: If your emulator pushes the wrong return address from RTS, this function will still work, as it was detected and stored in IncorrectReturnAddressOffset.
-	PLA
-	STA <$02
-	PLA
-	STA <$03
-	PLA
-	STA <$00
-	PLA
-	STA <$01
-	LDA <$00
-	SEC
-	SBC <IncorrectReturnAddressOffset
-	STA <$00
-	INC <$00 ; INC the low byte
-	BNE CPYRTS0
-	INC <$01 ; If needed, INC the high byte
-CPYRTS0:	
-	LDA <$03
-	PHA
-	LDA <$02
-	PHA
-	RTS
-;;;;;;;
+;;; CopyReturnAddressToByte0 ;;;
+; Several helper functions have a series of bytes following them that need to be read to adjust how the function runs.
+; For instance, JSR PrintText has a .word, and a string+terminator following a .byte
+; This function just takes the return address from the previous JSR instruction, adds 1 to it, and stores both bytes in a word at address $0000.
+; That way, you can easily run LDA ($0000), Y to read the bytes that followed the JSR instruction.
+; NOTE: This will corrupt the stack. see FixRTS below.
+; NOTE: If your emulator pushes the wrong return address from RTS, this function will still work, as it was detected and stored in rtsOff.
+CopyReturnAddressToByte0: 	
+	PLA         ; Pull the return address low byte off the stack.
+	STA <$02    ; Store it in RAM so we can restore it at the end of the subroutine.
+	PLA         ; Pull the return address high byte off the stack.
+	STA <$03    ; Store it in RAM so we can restore it at the end of the subroutine.
+	PLA         ; Pull the return address that we are interested in's low byte off the stack.
+	STA <$00    ; Store it in RAM at address $0000.
+	PLA         ; Pull the return address that we are interested in's high byte off the stack.
+	STA <$01    ; Store it in RAM at address $0001.
+	LDA <$00    ; Start with the low byte.
+	SEC         ; Subtract the difference between what the return address should be and what this emulator actually used.
+	SBC <rtsOff ; An accurate emulator will subtract zero, and nothing will change.
+	STA <$00    ; Update the low byte if it was changed.
+	BCS CPYRTSV ; If subtracting `rtsOff` did not result in a page boundary being crossed, skip ahead.
+	DEC <$01    ; If needed, DEC the high byte. Assuming `rtsOff` == 1, this will probably be undone momentarily.
+CPYRTSV:        ;	
+	INC <$00    ; INC the low byte, since JSR pushes the return address one byte earlier than the data we want to read.
+	BNE CPYRTS0 ; Check if the low byte overflowed.
+	INC <$01    ; If needed, INC the high byte.
+CPYRTS0:        ;
+	LDA <$03    ; Restore the return address that we initially pulled off the stack.
+	PHA         ; Push the high byte first.
+	LDA <$02    ; Read the other half of the return address.
+	PHA         ; Then push the low byte.
+	RTS         ; And return!
+;;;;;;;;;;;;;;;;;
 
-AddAToByte0: ; This function adds the A register to the word at $0000
-	; Since many functions pull the return address off and store values at address $0000, it's very convenient to add a number to the word at $0000 
-	CLC
-	ADC <$00
-	STA <$00
-	BCC ADDRTS0
-	INC <$01 ; If needed, INC the high byte
-ADDRTS0:
-	RTS
-;;;;;;;
+;;; AddAToByte0 ;;;
+; This function adds the A register to the word at $0000.
+; Since many functions pull the return address off and store values at address $0000, it's very convenient to add a number to the word at $0000.
+AddAToByte0:    ;
+	CLC         ;
+	ADC <$00    ; Add address $0000 to the A register.
+	STA <$00    ; And store this in address $0000.
+	BCC ADDRTS0 ; Check if we overflowed address $0000.
+	INC <$01    ; If needed, INC the high byte, address $0001.
+ADDRTS0:        ;
+	RTS         ;
+;;;;;;;;;;;;;;;;;
 
-FixRTS:	; Correct the return address so any stack modifications for other functions won't cause issues
-	PLA ; pull off the current return address	
-	STA <$02
-	PLA
-	STA <$03 
-	DEY ; the RTS address needs to be -1 of the following instruction.
-	TYA
-	JSR AddAToByte0
-	LDA <$01 ; add Byte0 to the return stack
-	PHA
-	LDA <$00
-	CLC
-	ADC <IncorrectReturnAddressOffset
-	PHA
-	LDA <$03 ; add back the return address from this function
-	PHA
-	LDA <$02
-	PHA
-	RTS
-;;;;;;;
+;;; FixRTS ;;;
+; Correct the return address so any stack modifications for other functions won't cause issues.
+; The offset you want to add to the return address must be in the Y register.
+; Which is convenient, since you were probably running LDA ($0000), Y anyway, so Y should be all set up.
+FixRTS:	            ;
+	PLA             ; Pull the return address low byte off the stack.
+	STA <$02        ; Store it in RAM so we can restore it at the end of the subroutine.
+	PLA             ; Pull the return address high byte off the stack.
+	STA <$03        ; Store it in RAM so we can restore it at the end of the subroutine.
+	DEY             ; The RTS address needs to be -1 of the following instruction.
+	TYA             ; We want to add Y to address $0000, so let's transfer Y to A.
+	JSR AddAToByte0 ; Add A to $0000.
+	LDA <$01        ; Push address $0000 back to the stack as a return address.
+	PHA             ; Push the high byte first.
+	LDA <$00        ; Read the low byte.
+	CLC             ; Add the difference between what the return address should be and what this emulator actually used.
+	ADC <rtsOff     ; An accurate emulator will add zero, and nothing will change.
+	PHA             ; Push the low byte.
+	LDA <$03        ; Add back the return address from this function.
+	PHA             ; Push the high byte first.
+	LDA <$02        ; Read the other half of the return address.
+	PHA             ; Then push the low byte.
+	RTS             ; And return!
+;;;;;;;;;;;;;;;;;;;;;
 
 LoadSuiteMenuNoRendering:	; This only sets up the pointers for tests and results, as well as menuHeight, without any updates to the nametable. Used in the "run every test in the ROM" subroutine.
 	STY <Copy_Y
@@ -16908,9 +17512,6 @@ LSMNR_Loop1:
 	CMP #$FF
 	BNE LSMNR_Loop1
 	JSR LSM_AddYToSuitePointer
-	BCC LSMNR_SkipInc
-	INC <suitePointer+1
-LSMNR_SkipInc:
 	; Now that we're past the name of the suite, we need to loop over every entry for a page.
 	; the format is: Name, $FF, ResultPointer, TestPointer
 	; If the first byte of Name is $FF, then we loaded everything in a page.
@@ -16937,9 +17538,6 @@ LSMNR_Loop3:
 	CMP #$FF
 	BNE LSMNR_Loop3
 	JSR LSM_AddYToSuitePointer
-	BCC LSMNR_SkipInc2
-	INC <suitePointer+1
-LSMNR_SkipInc2:
 	JSR LSM_CopySuitePointerToByte0
 	LDY #0
 	LDX <Copy_X
@@ -16948,19 +17546,8 @@ LSMNR_SkipInc2:
 	STX <Copy_X
 	; Y = 4.
 	JSR LSM_AddYToSuitePointer
-	BCC LSMNR_SkipInc3
-	INC <suitePointer+1
-LSMNR_SkipInc3:
 	JMP LSMNR_Loop2
 ;;;;;;;;;;;;;;;;;;;
-
-LSM_CopySuitePointerToByte0:
-	LDA <suitePointer
-	STA <$00
-	LDA <suitePointer+1
-	STA <$01
-	RTS
-;;;;;;
 
 LSM_ReadSuiteRow:
 	LDA [$0000], Y
@@ -16986,6 +17573,9 @@ LSM_AddYToSuitePointer:
 	CLC
 	ADC <suitePointer
 	STA <suitePointer
+	BCC LSM_AddYSkipInc
+	INC <suitePointer+1
+LSM_AddYSkipInc:
 	RTS
 ;;;;;;;
 
@@ -17011,9 +17601,6 @@ LoadSuiteMenu: ; Print a list of tests to run. If these tests have been ran befo
 LSM_Loop:
 	; add Y to suitePointer
 	JSR LSM_AddYToSuitePointer
-	BCC LSM_SkipInc
-	INC <suitePointer+1
-LSM_SkipInc:
 	LDA <$04
 	CLC
 	ADC #$40
@@ -17085,35 +17672,20 @@ DrawTEST_Print:
 	TAX
 	TAY
 	LDA TestPassFailBlend,Y
-	TAY
-	LDA AsciiToCHR-32,Y
-	STA $2007
-	TXA
-	TAY
+	JSR DrawTEST_PrintStep
 	LDA TestPassFailBlend+6,Y
-	TAY
-	LDA AsciiToCHR-32,Y
-	STA $2007
-	TXA
-	TAY
+	JSR DrawTEST_PrintStep
 	LDA TestPassFailBlend+12,Y
-	TAY
-	LDA AsciiToCHR-32,Y
-	STA $2007
-	TXA
-	TAY
+	JSR DrawTEST_PrintStep
 	LDA TestPassFailBlend+18,Y
-	TAY
-	LDA AsciiToCHR-32,Y
-	STA $2007
-	TXA
+	JSR DrawTEST_PrintStep
 	AND #$3
 	CMP #2 ; check if we failed.
 	BNE DrawTESTEraseErrorCode
 	; we failed, so print an error code.
 	LDA #$24
 	STA $2007
-	lda <ErrorCode
+	LDA <ErrorCode
 	AND #$FC
 	LSR A
 	LSR A
@@ -17126,6 +17698,15 @@ DrawTESTEraseErrorCode:
 	LDA #$24
 	STA $2007
 	BNE DrawTESTEnd
+;;;;;;;
+
+DrawTEST_PrintStep:
+	TAY
+	LDA AsciiToCHR-32,Y
+	STA $2007
+	TXA
+	TAY
+	RTS
 ;;;;;;;
 
 
@@ -17797,7 +18378,7 @@ DpadConflictMask: ; A LUT for masking the d-pad values.
 	.byte $00, $01, $02, $00, $04, $05, $06, $00, $08, $09, $0A, $08, $00, $01, $02, $00
 
 RunTest:
-	; This function sets things up, then jumps to "JSRFromRAM" where a JSR to the test occurs.
+	; This function sets things up, then runs the test.
 	; Basically, this makes a bunch of preparations for tests, like clearing page 5 of RAM, halting the NMI, etc.
 	STA <Copy_A2                  ; Store the A register
 	STY <Copy_Y2                  ; Store the Y register
@@ -17811,10 +18392,9 @@ RunTest_AllTestSkipNMI:
 	ASL A                         ; Double X, since we're reading a 2-byte word from a list of 2-byte words.
 	TAX
 	LDA <suiteExecPointerList,X   ; read the low byte of where the test occurs.
-	STA <JSRFromRAM+1             ; and store it in RAM next to a JSR opcode.
+	STA <testAddressPointer       ; and store it in RAM for an indirect JMP.
 	LDA <suiteExecPointerList+1,X ; read the high byte of where the test occurs.
-	STA <JSRFromRAM+2             ; and store it in RAM next to the low byte.
-	                              ; `JSR [Test], RTS` now exists in RAM at "JSRFromRAM"
+	STA <testAddressPointer+1     ; and store it in RAM next to the low byte.
 	LDA <suitePointerList,X	      ; read the low byte of where to store the test results.
 	STA <TestResultPointer        ; and store it in RAM
 	LDA <suitePointerList+1,X     ; read the high byte of where to store the test results.
@@ -17860,7 +18440,7 @@ RunTest_AllTestSkipDraw1:
 	LDA #0                        ; Initialize A to 0.
 	TAX                           ; Initialize X to 0.
 	TAY                           ; Initialize Y to 0.
-	JSR JSRFromRAM                ; !! This is where the test occurs. "JSRFromRAM" is at address $001A. !!
+	JSR PerformTest               ; !! This is where the test occurs. !!
                                   ; The A Register holds the results of the test.
 	LDY #0
 	STA [TestResultPointer],Y     ; store the test results in RAM.
@@ -17890,6 +18470,13 @@ RunTest_AllTestSkipDraw2:         ; If we're running all tests, we don't need th
 	LDA <Copy_A2                  ; Restore the A register
 	RTS
 ;;;;;;;
+
+;;; PerformTest ;;;
+; This is an indirect jump. The test will end with an RTS, effective acting as the RTS for this routine.
+PerformTest:                 ;
+	LDX #0                   ;
+	JMP [testAddressPointer] ; Move the PC to the location of the test.
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 ClearNametableFrom2240:	; Some "tests" just print a bunch of values on screen around VRAM address $2240.
 						; This function simply clears a good amount of VRAM from those tests.
@@ -18206,15 +18793,6 @@ Clockslide64_Minus_A:;+6
 	JMP [$0000]	; +50 - A
 ;;;;;;;;;;;;;;;;;
 
-VblSync_Plus_A_End: ; Moved here for space. This is the end of the VblSync_Plus_A subroutine.
-	JSR ClockslideFromWord
-	.word 59545
-	JSR ClockslideFromWord
-	.word 29781
-	BIT $2002
-	RTS
-;;;;;;;
-
 WaitForVBLSpriteZeroHit:
 	JSR WaitForVBlank          ; Wait for vblank
 	LDA $2002                  ; Read PPUSTATUS
@@ -18232,8 +18810,7 @@ VerifySpriteZeroHits:          ; Verify that sprite zero hits work in this emula
 	JSR PrintCHR               ; Update nametable
 	.word $2C00                ; And 8x8 box with a single pixel hole in it. (we're intentionally missing this sprite zero hit.)
 	.byte $E1, $FF             ; This will trigger the sprite zero hit.
-	LDA #2                     ; Page 2 for the OAM DMA
-	STA $4014                  ; Trigger the OAM DMA
+	JSR OAMDMAWithPage2        ; OAM DMA with page 2
 	JSR WaitForVBlank          ; Wait for vblank
 	JSR EnableRendering        ; Draw both the background and sprites.	
 	JSR WaitForVBLSpriteZeroHit; Wait for vblank and load A with $2002.6
@@ -18241,8 +18818,7 @@ VerifySpriteZeroHits:          ; Verify that sprite zero hits work in this emula
 	JSR PrintCHR               ; Update nametable
 	.word $2C00                ; Single dot to overlap the sprite. (we're intentionally hitting this one)
 	.byte $E2, $FF             ; This will trigger the sprite zero hit.	
-	LDA #2                     ; Page 2 for the OAM DMA
-	STA $4014                  ; Trigger the OAM DMA
+	JSR OAMDMAWithPage2        ; OAM DMA with page 2
 	JSR WaitForVBlank          ; Wait for vblank
 	JSR EnableRendering        ; Draw both the background and sprites.	
 	JSR WaitForVBLSpriteZeroHit; Wait for vblank and load A with $2002.6
@@ -18250,150 +18826,6 @@ VerifySpriteZeroHits:          ; Verify that sprite zero hits work in this emula
 ;;;;;;;
 VerifySpriteZeroHits_F:
 	LDA #0
-	RTS
-;;;;;;;
-
-Sync_ToPreRenderDot324:
-	; Syncing the CPU to dot 1 of Line 0 is not very easy, since there's the even/odd frame skipping dot 0 issue.
-	SEI
-	LDA #$00
-	STA $4017 ; enable the frame counter IRQ. (Used to determine get/put cycle later)
-	JSR WaitForVBlank
-	JSR New_VBL_Sync
-	; (this function syncs to cycle 0 of scanline 241)
-	; However, we do not know if this is an even or an odd frame.
-	; If this is an even frame and rendering is enabled, dot 0 is skipped, which means the next VBlank would be 1 dot earlier.
-	; VBlank flag is set on cycle 1 of scanline 241.
-	; Each scanline has 341 cycles, and there are 262 scanlines. 341*262 = 89342
-	; Which means there is either 29780.33 or 29780.66 CPU cycles until next VBlank.
-	; So to verify if this is an even or odd frame, we [enable rendering, wait 1 frame, disable rendering, wait 1 frame] 3 times.
-	; At which point, the VBlank flag will be set exactly 1 CPU cycle later on odd frames than on an even frame.
-	; This tells us what the alignment is, at which point we can stall for precise amounts of CPU cycles to line things up depending on if this is even or odd.
-	JSR EnableRendering
-	JSR Clockslide_29780
-	JSR DisableRendering
-	JSR Clockslide_29780
-	
-	JSR EnableRendering
-	JSR Clockslide_29780
-	JSR DisableRendering
-	JSR Clockslide_29780
-
-	JSR EnableRendering
-	JSR Clockslide_29780
-	JSR DisableRendering
-	JSR Clockslide_29780
-	; Okay, after all that has occurred, we are either on:
-	; Scanline 241, cycle 205 (ODD FRAME)
-	; Scanline 241, cycle 208 (EVEN FRAME)
-	;
-	; Keep rendering disabled.
-	; Wait until a few cycles before VBlank, then read from $2002.
-	; There's either:
-	; (89342 - (341+205)) = 88796 PPU Cycles, or 29598.66 CPU cycles (ODD FRAME)
-	; (89342 - (341+208)) = 88793 PPU Cycles, or 29597.66 CPU cycles (EVEN FRAME)
-	; So let's stall for 29595 Cycles and go from there.
-	JSR ClockslideFromWord
-	.word 29595
-	; 2.66 or 3.66 cycles to go.
-	LDA $2002
-	PHA
-	JSR ClockslideFromWord
-	.word 1791
-
-	PLA
-	BPL Sync_ToLine0Dot1_Odd
-Sync_ToLine0Dot1_Even:
-	; 13.33 CPU cycles
-	LDA <$00
-	; Current objective: Determine if we are on a "get" or "put" cycle.
-	LDA #0
-	LDX #0
-	.byte $1F
-	.word $4015 ; SLO $4015, X
-	; if this next cycle is a "put", A = $00. If this next cycle is a "get" A = $80.
-	; if the write to $4014 is on a "put" cycle, then there's a 1 cycle delay.
-	PHA
-	LDA #2
-	STA $4014
-	PLA
-	BMI Sync_ToLine0Dot1_Get
-Sync_ToLine0Dot1_Get:
-	JSR EnableRendering
-	RTS
-Sync_ToLine0Dot1_Odd:
-	; 11.33 CPU cycles
-	NOP
-	NOP
-	JSR ClockslideFromWord
-	.word 59560
-	; Current objective: Determine if we are on a "get" or "put" cycle.
-	LDA #0
-	LDX #0
-	.byte $1F
-	.word $4015 ; SLO $4015, X
-	; if this next cycle is a "put", A = $00. If this next cycle is a "get" A = $80.
-	; if the write to $4014 is on a "put" cycle, then there's a 1 cycle delay.
-	PHA
-	LDA #2
-	STA $4014
-	PLA
-	BMI Sync_ToLine0Dot1_Get2
-Sync_ToLine0Dot1_Get2:
-	JSR EnableRendering
-	RTS
-;;;;;;;
-
-Sync_ToLine0Dot1:
-	JSR Sync_ToPreRenderDot324
-	RTS
-;;;;;;;
-
-Sync_ToSpriteFlagsClearing:
-	; see TEST_2002FlagTiming
-	SEI
-	LDA #$00
-	STA $4017 ; enable the frame counter IRQ. (Used to determine get/put cycle later)
-	; We actually want to sync to the moment the sprite flags are cleared, rather than vblank beginning.
-	; This will be a lot easier if we use the sprite overflow flag, rather than sprite zero hit.
-	; Right now, page 7 should be all zeroes, which is convenient, because if used a OAM data that would set the sprite overflow flag.
-	JSR WaitForVBlank ; rough VBL sync. We are somewhere between dot 25, and dot 47. Assume 47 since that's the extreme that's ahead.
-	LDA #7
-	STA $4014
-	JSR DisableRendering
-	; Assume we're on scanline 245, dot 336.
-	; Aim for the end of the CPU read occurring on scanline 0 dot 1.
-	
-	JSR ClockslideFromWord
-	.word 1914
-	LDA <$00
-	LDX #0
-Sync_ToSpriteFlagsClearingLoop:
-	LDA #$08
-	NOP
-	STA $2001 ; rendering enabled on dot 321 of scanline 0. (this first time this is ran, at least.)
-	JSR ReadFrom2002WithExactTiming
-	TYA
-	AND #$20
-	STA <$50 ; stalling for 3 cycles without changing flags.
-	NOP
-	NOP
-	NOP
-	NOP
-	BNE Sync_ToSpriteFlagsClearingLoop
-	
-	LDA #0
-	LDX #0
-	.byte $1F
-	.word $4015 ; SLO $4015, X
-	; if this next cycle is a "put", A = $00. If this next cycle is a "get" A = $80.
-	; if the write to $4014 is on a "put" cycle, then there's a 1 cycle delay.
-	PHA
-	LDA #2
-	STA $4014
-	PLA
-	BMI Sync_TSFC_Get
-Sync_TSFC_Get:	
 	RTS
 ;;;;;;;
 
@@ -18413,7 +18845,11 @@ TEST_MisalignedOAMDMA:
 	; This is an easy one.
 	; Basically, if the OAM Address is non-zero when the OAM DMA occurs, then the DMA will begin at a non-zero address of OAM and loop around at some point.
 	; In this test, I set the OAM Address to $80, and the data at address $280 will end up in sprite zero.
-	
+
+	JSR PrintCHR
+	.word $2C30
+	.byte $C0, $FF
+
 	JSR ClearPage2
 	LDX #3
 TEST_MisalignedOAMDMA_Loop:
@@ -18422,21 +18858,16 @@ TEST_MisalignedOAMDMA_Loop:
 	DEX
 	BPL TEST_MisalignedOAMDMA_Loop
 	
-	JSR PrintCHR
-	.word $2C30
-	.byte $C0, $FF
-	
 	JSR ResetScroll_2C00
 	JSR WaitForVBlank
 	LDA #$80 
 	STA $2003 ; OAM Address = $80
 	
-	LDA #2
-	STA $4014 ; OAM DMA, starting at address $200, but writing to address $80 of OAM, ending at address $7F.
+	JSR OAMDMAWithPage2 ; OAM DMA, starting at address $200, but writing to address $80 of OAM, ending at address $7F.
 	
 	LDA #$FF  ;
 	STA $2003 ; 
-	STA $2004 ; Return tha OAM Address back to zero without OAM corruption.
+	STA $2004 ; Return the OAM Address back to zero without OAM corruption.
 	
 	JSR Clockslide_29780
 	
@@ -18447,6 +18878,23 @@ TEST_MisalignedOAMDMA_Loop:
 	LDA #1
 	RTS
 ;;;;;;;
+
+;;; SetBRKRoutineFromWord ;;;
+; Updates the operands of the JMP instruction at address $600 to be the provided .word
+SetBRKRoutineFromWord:           ;
+	JSR CopyReturnAddressToByte0 ; Copy the return address into a pointer at address $0000.
+	LDY #0                       ;
+	LDA [$0000],Y                ; Read the low byte.
+	STA $601                     ; Write the low byte to $601.
+	INY                          ;
+	LDA [$0000],Y                ; Read the high byte.
+	STA $602                     ; Write the high byte to $602.
+	INY                          ;
+	JSR FixRTS                   ; Fix the return address so we skip the .word
+	LDA #$4C                     ;
+	STA $600                     ; Put a JMP opcode at address $600.
+	RTS                          ;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 	.org $FD00
 ;;;;;;;;;;;;;;;;;;;;; The clockslide here must be page-aligned.
@@ -18488,7 +18936,7 @@ ClockslideFromWord: ; Delay somewhere between 256 and 65536 CPU cycles.
                     ;
     LDA #1          ; starting at the old return address +1, read the two bytes that followed the JSR to ClockslideFromWord.
     SEC             ; set the carry flag for the upcoming SBC. We want to make sure emulators that handle JSR incorrectly can still run this.
-    SBC <IncorrectReturnAddressOffset ; Subtract the value from address $003C that was set from a test around power on.
+    SBC <rtsOff     ; Subtract the value from address $003C that was set from a test around power on.
     TAY             ; Transfer the result to Y. At this point Y should equal 1 on an accurate emulator, and 2+ on an inaccurate one.
     LDA [$0000],Y   ; a JSR to ClockslideFromWord should be followed with a 16 bit .word
     STA <$20        ; We just read the low byte of this .word, and store it at address $20.
@@ -18588,7 +19036,6 @@ TEST_IFlagLatency_Branch3:
 	; IRQ should happen here.
 	INX
 	LDA <$50
-	CMP #$00
 	BNE FAIL_IFlagLatencyC
 	INC <ErrorCode
 	JMP TEST_IFlagLatency_Test_C
@@ -18705,15 +19152,40 @@ sync_dmc_fail:
 	; the next DMA is at (432) cycles, so we have 406 cycles to go.
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
+;;; VerifyReturnAddressesAreCorrect;;;
+; Verify the JSR instruction is pushing the correct value for the return address.
 VerifyReturnAddressesAreCorrect:
-	TSX
-	INX
-	LDA $100, X
-	; $02 is the correct value to read here. A value of $03 is wrong. $04 is right out.
-	; Anyway, subtract by 2.
-	SEC
-	SBC #02
-	STA <IncorrectReturnAddressOffset
+	TSX         ; Transfer the stack pointer to X
+	INX         ; Increment X, so now we can read from $100, X to get the low byte of the return address.
+	LDA $100, X ; $02 is the correct value to read here. A value of $03 is wrong. $04 is right out.
+	SEC         ; Anyway, subtract by 2.
+	SBC #02     ; The resulting value is how wrong the emulator's return address is.
+	STA <rtsOff ; Record this. A lot of subroutines need to read arguments from the return address, so we need to make sure we read from the right place.
+	RTS         ;
+;;;;;;;;;;;;;;;;;
+
+VblSync_Plus_A: ; In this context, the value of A will translate to 1 additional PPU cycle. (by stalling for 29781*A CPU cycles)
+	PHA
+	LDA <result_VblankSync_PreTest		; Check if this sync routine will loop infinitely.
+	BMI VblSync_ABORT	; If it will, just RTS without syncing. It was going to fail the test anyway with frame timing that incorrect.
+	JSR WaitForVBlank
+	JSR New_VBL_Sync	; Sync to VBlank dot 0
+	PLA
+VblSync_Plus_A_Loop:   
+	JSR ClockslideFromWord
+	.word 29774
+	CLC						; + 2
+	ADC #$FF 				; + 2
+	BCS VblSync_Plus_A_Loop ; + 3 if looping, 2 otherwise. (29781 CPU cycles if looping. Each frame is 29780.67 CPU cycles long, so this advances 1 PPU cycle)
+	JSR ClockslideFromWord
+	.word 59548
+	JSR ClockslideFromWord
+	.word 29781
+	BIT $2002
+	RTS
+	
+	VblSync_ABORT:	; This emulator failed the pre-test, implying that this will loop infinitely, so instead of doing that, just don't bother.
+	PLA
 	RTS
 ;;;;;;;
 
@@ -18843,6 +19315,8 @@ DMASync_Loop:
 TEST_DoesTheDMAUpdateOpenBus:
 	; let's find out!
 	STA <Copy_A
+	LDA $4000
+	BEQ TEST_DoesTheDMA_Fail
 	LDA #$4F ; loop, max speed.
 	STA $4010
 	LDA #0
@@ -18874,55 +19348,14 @@ TEST_DoesTheDMA_Fail:
 	JMP DMASync
 ;;;;;;;;;;;;;;;	
 
-ClearNametable2_WithF0:
-	LDA #$F0
-	.byte $2C ; BIT Absolute. (skip the LDA #24)
-ClearNametable2_With24:
-	LDA #$24
-	.byte $2C ; BIT Absolute. (skip the LDA #0)
-ClearNametable2:
-	LDA #0
-ClearNametable2_s:
-	JSR SetPPUADDRFromWord
-	.byte $2C, $00
-	LDY #$C0
-	LDX #4
-TEST_RMW2007_ClearNametable2Loop:
-	STA $2007
-	DEY
-	BNE TEST_RMW2007_ClearNametable2Loop
-	DEX
-	BNE TEST_RMW2007_ClearNametable2Loop
-	LDA #$FF
-	LDY #$40
-	TEST_RMW2007_ClearNT2Loop2:
-	STA $2007
-	DEY
-	BNE TEST_RMW2007_ClearNT2Loop2	
-	RTS
-;;;;;;;
-
 	.org $FFC0
-	; 17 00s. This will be the DPCM "audio sample" played during the DMC DMA Sync loop. It should just be silence.
+	; 33 00s. This will be the DPCM "audio sample" played during the DMC DMA Sync loop. It should just be silence.
+	.byte $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
 	.byte $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
-
-VblSync_Plus_A: ; In this context, the value of A will translate to 1 additional PPU cycle. (by stalling for 29781*A CPU cycles)
-	PHA
-	LDA <result_VblankSync_PreTest		; Check if this sync routine will loop infinitely.
-	BMI VblSync_ABORT	; If it will, just RTS without syncing. It was going to fail the test anyway with frame timing that incorrect.
-	JSR WaitForVBlank
-	JSR New_VBL_Sync	; Sync to VBlank dot 0
-	PLA
-VblSync_Plus_A_Loop:   
-	JSR ClockslideFromWord
-	.word 29774
-	CLC						; + 2
-	ADC #$FF 				; + 2
-	BCS VblSync_Plus_A_Loop ; + 3 if looping, 2 otherwise. (29781 CPU cycles if looping. Each frame is 29780.67 CPU cycles long, so this advances 1 PPU cycle)
-	JMP VblSync_Plus_A_End	; I ran out of space, so I moved it up there.
 	
-	VblSync_ABORT:	; This emulator failed the pre-test, implying that this will loop infinitely, so instead of doing that, just don't bother.
-	PLA
+	OAMDMAWithPage2:
+	LDA #2
+	STA $4014
 	RTS
 ;;;;;;;
 	

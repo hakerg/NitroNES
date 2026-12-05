@@ -162,7 +162,8 @@ def main():
             page_map[int(nums)] = (name, tests)
 
     assert unofficial_err is not None, "brak sekcji Unofficial Instructions"
-    assert sorted(page_map) == list(range(1, 21)), "README nie pokrywa stron 1-20"
+    page_count = max(page_map)
+    assert sorted(page_map) == list(range(1, page_count + 1)), "README ma dziury w numeracji stron"
 
     out = [
         "#pragma once",
@@ -182,7 +183,7 @@ def main():
 
     page_entries = []   # (nazwa strony, var testow)
 
-    for pnum in range(1, 21):
+    for pnum in range(1, page_count + 1):
         out.append("// ===================== Page %d =====================" % pnum)
 
         if 3 <= pnum <= 11:
@@ -230,7 +231,7 @@ def main():
         page_entries.append((pname, var))
 
     used_ok = {"unofficial instructions: sha, shs"}
-    for pnum in range(1, 21):
+    for pnum in range(1, page_count + 1):
         if 3 <= pnum <= 11:
             continue
         for tname, draw, _ in page_map[pnum][1]:
@@ -241,7 +242,8 @@ def main():
         print("UWAGA: success codes bez testu: %s" % sorted(leftover), file=sys.stderr)
 
     out.append("// ===================== Page table =====================")
-    out.append("static const AcPage AC_PAGES[20] = {")
+    out.append("constexpr int AC_PAGE_COUNT = %d;" % page_count)
+    out.append("static const AcPage AC_PAGES[AC_PAGE_COUNT] = {")
     for pname, var in page_entries:
         out.append("    {\"%s\", %s, (int)(sizeof(%s)/sizeof(%s[0]))}," % (c_escape(pname), var, var, var))
     out.append("};")
@@ -257,7 +259,7 @@ def main():
         f.write("\n".join(out))
 
     total = 0
-    for pnum in range(1, 21):
+    for pnum in range(1, page_count + 1):
         if 3 <= pnum <= 11:
             n = len(UNOFFICIAL_PAGES[pnum - 3][1])
         else:
