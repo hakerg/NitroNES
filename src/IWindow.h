@@ -30,7 +30,7 @@ public:
     virtual bool isMenuOpen() const = 0;
     virtual std::string openFileDialog() = 0;
 
-    virtual bool getScanLine(int &outRaw) const = 0;
+    virtual bool getScanLine(int &line, int &totalLines) const = 0;
     virtual double getRefreshHz() const = 0;
     virtual void getMonitorGeometry(int &w, int &h) const = 0;
 };

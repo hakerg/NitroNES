@@ -5,6 +5,7 @@
 #include "IWindow.h"
 #include "core/NESCoordUtils.h"
 #include "core/NESCoreBase.h"
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -84,9 +85,6 @@ public:
         NESCoreBase& core = getCore();
         core.speed = getSyncedSpeed(baseSpeed);
         settings.audioSettings.pitch = settings.adjustPitch ? 1.0f : float(1.0 / std::abs(core.speed));
-        core.onFrameCapture = core.speed >= 0
-            ? std::function<void()>([this] { captureRewindFrame(); })
-            : std::function<void()>();
 
         int frameMs = static_cast<int>(duration_cast<milliseconds>(getFrameDuration(baseSpeed)).count());
         int bufferTarget = frameMs + getAudioBufferTargetMs();
@@ -97,19 +95,25 @@ public:
             return;
         }
 
-        if (canUseScanlineSync(baseSpeed) == CanUseScanlineSyncResult::Success) {
+        CanUseScanlineSyncResult scanlineSync = canUseScanlineSync(baseSpeed);
+        if (scanlineSync == CanUseScanlineSyncResult::Success) {
             if (baseSpeed < 2) window.delay(1);
             window.pumpEvents();
-            nextFrameTime = high_resolution_clock::now();
-            syncScanline();
-        } else {
-            waitUntilNextFrameTime(baseSpeed);
+            nextFrameTime = steady_clock::now();
+            if (syncScanline()) return;
+        } else if (scanlineSync == CanUseScanlineSyncResult::NoFullscreen && waitForFrameDeadline()) {
             window.pumpEvents();
-            if (core.speed < 0) {
-                if (!applyRewindFrame()) return;
-            }
+            nextFrameTime = steady_clock::now();
             core.tickFrame();
+            return;
         }
+
+        waitUntilNextFrameTime(baseSpeed);
+        window.pumpEvents();
+        if (core.speed < 0) {
+            if (!applyRewindFrame()) return;
+        }
+        core.tickFrame();
     }
 
     CanMatchRefreshRateResult canMatchRefreshRate(double baseSpeed) {
@@ -181,13 +185,10 @@ public:
         return m[0] == 'N' && m[1] == 'E' && m[2] == 'S' && m[3] == 0x1A;
     }
 
-protected:
-    IWindow &window;
-    AppSettings &settings;
-    AppAudioStream &audio;
-
     void captureRewindFrame() {
         NESCoreBase& core = getCore();
+        if (core.speed < 0 || core.getCompletedFramesCount() == capturedFrames) return;
+        capturedFrames = core.getCompletedFramesCount();
         auto data = core.saveState();
         if (data.empty()) return;
         if (currBuf.empty()) {
@@ -206,6 +207,11 @@ protected:
         while (rewindHistory.size() > 10000)
             rewindHistory.pop_front();
     }
+
+protected:
+    IWindow &window;
+    AppSettings &settings;
+    AppAudioStream &audio;
 
     bool applyRewindFrame() {
         if (rewindHistory.empty()) return false;
@@ -233,16 +239,13 @@ private:
         sleepUntil(nextFrameTime);
     }
 
-    void syncScanline() {
-        int monitorScanline = 0;
-        window.getScanLine(monitorScanline);
+    bool syncScanline() {
+        int monitorScanline = 0, monitorTotalLines = 0;
+        if (!window.getScanLine(monitorScanline, monitorTotalLines)) return false;
 
-        double monitorHz = window.getRefreshHz();
         int geoW = 0, geoH = 0;
         window.getMonitorGeometry(geoW, geoH);
-
-        double delta = (settings.scanlineBufferMs / 1000.0) * monitorHz * geoH;
-        double predicted = monitorScanline + delta;
+        double predicted = monitorScanline + bufferLines(monitorTotalLines);
 
         float dstX, dstY, dstW, dstH;
         NESCoreBase& core = getCore();
@@ -253,25 +256,49 @@ private:
         int target = static_cast<int>(std::round(nesY)) % totalScanlines;
         if (target < 0) target += totalScanlines;
 
-        core.tickWhile([&] { return core.getCurrentScanline() != target; });
+        core.tickWhile([&] {
+            int distance = (target - core.getCurrentScanline() + totalScanlines) % totalScanlines;
+            return distance != 0 && distance < totalScanlines / 2;
+        });
+        return true;
+    }
+
+    bool waitForFrameDeadline() {
+        int geoW = 0, geoH = 0;
+        window.getMonitorGeometry(geoW, geoH);
+
+        auto waitWhile = [&](bool pastDeadline) {
+            int monitorScanline = 0, monitorTotalLines = 0;
+            while (window.getScanLine(monitorScanline, monitorTotalLines)) {
+                int deadline = std::max(1, geoH - static_cast<int>(bufferLines(monitorTotalLines)));
+                if ((monitorScanline >= deadline) != pastDeadline) return true;
+                window.delay(1);
+            }
+            return false;
+        };
+        return waitWhile(true) && waitWhile(false);
+    }
+
+    double bufferLines(int monitorTotalLines) {
+        return settings.scanlineBufferMs / 1000.0 * window.getRefreshHz() * monitorTotalLines;
     }
 
     nanoseconds getFrameDuration(double baseSpeed) {
         double speed = getSyncedSpeed(baseSpeed);
         double targetFps = std::abs(getCore().getBaseFramerate() * speed);
 
-        return duration_cast<high_resolution_clock::duration>(
+        return duration_cast<steady_clock::duration>(
             duration<double>(1.0 / targetFps));
     }
 
-    void sleepUntil(high_resolution_clock::time_point timePoint) {
-        auto now = high_resolution_clock::now();
+    void sleepUntil(steady_clock::time_point timePoint) {
+        auto now = steady_clock::now();
         auto sleepMs = duration_cast<milliseconds>(timePoint - now).count() - 1;
         if (sleepMs >= 0) {
             window.delay(sleepMs);
         }
 
-        while (high_resolution_clock::now() < timePoint) {
+        while (steady_clock::now() < timePoint) {
             std::this_thread::yield();
         }
     }
@@ -290,8 +317,9 @@ private:
         return ratio / static_cast<int>(std::round(ratio));
     }
 
-    high_resolution_clock::time_point nextFrameTime = high_resolution_clock::now();
+    steady_clock::time_point nextFrameTime = steady_clock::now();
 
     std::deque<RewindFrame> rewindHistory;
     std::vector<uint8_t> prevBuf, currBuf;
+    int capturedFrames = -1;
 };

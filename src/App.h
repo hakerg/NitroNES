@@ -32,6 +32,7 @@ public:
                 session->clockCore(baseSpeed);
             }
             window.presentNESFrame(session.get());
+            if (session) session->captureRewindFrame();
 
             applyPendingSessionAction();
 

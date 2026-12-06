@@ -208,8 +208,8 @@ public:
         return platformAPI.openFileDialog(window);
     }
 
-    bool getScanLine(int &outRaw) const override {
-        return platformAPI.getScanLine(window, outRaw);
+    bool getScanLine(int &line, int &totalLines) const override {
+        return platformAPI.getScanLine(window, line, totalLines);
     }
 
     double getRefreshHz() const override {
