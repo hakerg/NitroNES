@@ -143,17 +143,9 @@ private:
             return;
         case AppEventType::GamepadAxisRightTrigger:
             padFast = ev.axisDown;
-            if (!padFast && !padSlow)
-                speedPadId = 0;
-            else
-                speedPadId = ev.deviceId;
             return;
         case AppEventType::GamepadAxisLeftTrigger:
-            padSlow = ev.axisDown;
-            if (!padFast && !padSlow)
-                speedPadId = 0;
-            else
-                speedPadId = ev.deviceId;
+            padRewind = ev.axisDown;
             return;
         case AppEventType::GamepadAdded:
             input.onGamepadAdded(ev.deviceId);
@@ -211,9 +203,9 @@ private:
         double s = settings.speed;
         if (settings.keys.speedUp.active() || padFast)
             s = settings.speed1;
-        else if (settings.keys.speedDown.active() || padSlow)
+        else if (settings.keys.speedDown.active())
             s = settings.speed2;
-        if (settings.keys.rewind.active())
+        if (settings.keys.rewind.active() || padRewind)
             return -s;
         return s;
     }
@@ -230,7 +222,6 @@ private:
     bool running = true;
     bool guiActive = true;
     bool padFast = false;
-    bool padSlow = false;
-    uint32_t speedPadId = 0;
+    bool padRewind = false;
     uint64_t lastMouseMoveTime = 0;
 };
