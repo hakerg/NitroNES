@@ -241,11 +241,11 @@ private:
 
     bool syncScanline() {
         int monitorScanline = 0, monitorTotalLines = 0;
-        if (!window.getScanLine(monitorScanline, monitorTotalLines)) return false;
+        if (!window.getScanLine(monitorScanline, monitorTotalLines) || monitorTotalLines <= 0) return false;
 
         int geoW = 0, geoH = 0;
         window.getMonitorGeometry(geoW, geoH);
-        double predicted = monitorScanline + bufferLines(monitorTotalLines);
+        double predicted = std::fmod(monitorScanline + bufferLines(monitorTotalLines), monitorTotalLines);
 
         float dstX, dstY, dstW, dstH;
         NESCoreBase& core = getCore();
@@ -267,16 +267,23 @@ private:
         int geoW = 0, geoH = 0;
         window.getMonitorGeometry(geoW, geoH);
 
-        auto waitWhile = [&](bool pastDeadline) {
-            int monitorScanline = 0, monitorTotalLines = 0;
-            while (window.getScanLine(monitorScanline, monitorTotalLines)) {
-                int deadline = std::max(1, geoH - static_cast<int>(bufferLines(monitorTotalLines)));
-                if ((monitorScanline >= deadline) != pastDeadline) return true;
-                window.delay(1);
-            }
-            return false;
+        int monitorScanline = 0, monitorTotalLines = 0;
+        auto phase = [&] {
+            int deadline = geoH - static_cast<int>(bufferLines(monitorTotalLines));
+            return ((monitorScanline - deadline) % monitorTotalLines + monitorTotalLines) % monitorTotalLines;
         };
-        return waitWhile(true) && waitWhile(false);
+        if (!window.getScanLine(monitorScanline, monitorTotalLines) || monitorTotalLines <= 0) return false;
+        int previous = phase();
+        double linesSinceLastFrame = duration<double>(steady_clock::now() - nextFrameTime).count() *
+                                     window.getRefreshHz() * monitorTotalLines;
+        if (linesSinceLastFrame > previous + monitorTotalLines / 4) return true;
+        while (true) {
+            window.delay(1);
+            if (!window.getScanLine(monitorScanline, monitorTotalLines)) return false;
+            int current = phase();
+            if (current < previous) return true;
+            previous = current;
+        }
     }
 
     double bufferLines(int monitorTotalLines) {

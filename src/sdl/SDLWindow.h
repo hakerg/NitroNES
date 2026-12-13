@@ -259,11 +259,16 @@ private:
             AppKey::LoadState6, AppKey::LoadState7, AppKey::LoadState8,
             AppKey::LoadState9,
         };
+        AppKey best = AppKey::Unknown;
+        int bestMods = -1;
         for (AppKey key : keys) {
-            if (input->appKeyBinding(key).matches(sc, mods))
-                return key;
+            KeyChord c = input->appKeyBinding(key);
+            if (c.matches(sc, mods) && c.mods > bestMods) {
+                best = key;
+                bestMods = c.mods;
+            }
         }
-        return AppKey::Unknown;
+        return best;
     }
 
     AppKey appKeyForRelease(SDL_Scancode sc) const {

@@ -201,9 +201,11 @@ private:
 
     double calcSpeed() const {
         double s = settings.speed;
-        if (settings.keys.speedUp.active() || padFast)
+        const KeyChord &up = settings.keys.speedUp, &down = settings.keys.speedDown;
+        bool slow = down.active() && (!up.active() || down.mods > up.mods);
+        if (padFast || (up.active() && !slow))
             s = settings.speed1;
-        else if (settings.keys.speedDown.active())
+        else if (slow)
             s = settings.speed2;
         if (settings.keys.rewind.active() || padRewind)
             return -s;

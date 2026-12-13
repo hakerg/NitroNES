@@ -49,22 +49,13 @@ struct KeyChord {
     }
 
     bool matches(SDL_Scancode pressed, SDL_Keymod activeMods) const {
-        if (empty() || pressed != scancode)
-            return false;
-        uint8_t m = modsFromSDL(activeMods) & ~modBitForScancode(scancode);
-        return m == mods;
+        return !empty() && pressed == scancode && (modsFromSDL(activeMods) & mods) == mods;
     }
 
     bool active() const {
-        if (empty())
-            return false;
         int n = 0;
         const bool *ks = SDL_GetKeyboardState(&n);
-        if (!ks || scancode >= (SDL_Scancode)n || !ks[scancode])
-            return false;
-        uint8_t m =
-            modsFromSDL(SDL_GetModState()) & ~modBitForScancode(scancode);
-        return m == mods;
+        return !empty() && ks && scancode < n && ks[scancode] && (modsFromSDL(SDL_GetModState()) & mods) == mods;
     }
 
     std::string name() const {
